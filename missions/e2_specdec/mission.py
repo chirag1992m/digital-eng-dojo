@@ -1,0 +1,32 @@
+META = dict(
+    act=5, n=2, year=2022, title="Let the intern draft", tag="Speculative decoding",
+    minutes=20, concepts=["specdec", "mtp"], models="Any served model; MTP heads in DeepSeek V3, GLM-4.5 and Qwen3-Next serve as built-in drafters",
+    brief="""
+Decoding one token takes a full pass through the big model, and at batch size 1 that pass is mostly waiting. A small draft model guesses `k` tokens, the big one scores all of them in **one** pass, and you keep the prefix that survives.
+
+The remarkable part: with the right accept and resample rule, the output has *exactly* the distribution of the big model. You write that rule. A tempting shortcut, resampling from the target after a rejection, is wrong, and the test measures how wrong.
+
+The experiment trains a 16-layer target and a small draft, then times real generation with your `verify` in the loop.
+
+There is no speculative decoding in Raschka's two repos. This mission follows Algorithm 1 of the Leviathan paper.
+""",
+    refs=[],
+    reads=[dict(t="Fast Inference from Transformers via Speculative Decoding (Leviathan et al.)", u="https://arxiv.org/abs/2211.17192"),
+           dict(t="Gallery: multi-token prediction", u="https://sebastianraschka.com/llm-architecture-gallery/mtp/")],
+    hints=["Accept token `t` if `u * q[t] < p[t]`. That equals `u < p/q` without dividing by a small number.",
+           "After a rejection, the target has already had its chance to accept `t`. What is still missing from `p` is `max(p - q, 0)`: sample from that, renormalised, and stop the round.",
+           "`target_probs` has k + 1 rows. If all k drafts survive, the last row gives one more token at no cost."],
+    predict=[dict(id="accept", q="The draft has far fewer layers than the target, and both are trained on the same text. At temperature 0.8, how often does the **first** draft token survive?", lo=0, hi=100, step=1, start=40, tol=30, unit="%"),
+             dict(id="speedup", q="What is the best measured speed-up over the target alone, over all k from 1 to 12?", lo=0.5, hi=6, step=0.05, start=4, tol=2.2, log=True, unit="×")],
+    knobs=[dict(id="temperature", label="Temperature", options=[0.3, 0.8, 1.2], default=0.8),
+           dict(id="draft_layers", label="Draft layers", options=[1, 2, 4], default=2)],
+    goal="At least 1.2× faster than the target alone, measured.",
+    debrief="""
+Agreement between a small and a large model is high because most tokens are easy. It is not a sign that the draft is good: it only has to be good *where the target is sure*.
+
+The gain is much smaller than the number of accepted tokens suggests. A round costs one target pass **plus** `k` draft passes **plus** the bookkeeping, and at k = 1 that eats most of the profit. With longer drafts, the share of surviving tokens drops, since one rejection discards everything behind it, so speed peaks at a middling k. Compare the two lines in the acceptance chart: long drafts do a little worse than the first token's rate predicts, because later guesses are built on earlier guesses.
+
+**What this measures.** Our target is small, so its pass is limited by launching GPU kernels layer by layer, not by memory bandwidth as in a real 70B model. The mechanism is the same (one long pass is cheaper than many short ones), the constants are not. With a bigger gap between target and draft, the paper measures 2× to 3× on an 11B T5. Under heavy batching the gain shrinks, because the GPU is no longer idle.
+
+MTP heads and block drafters attack the `k` draft passes, which are the part you can still remove.
+""")
