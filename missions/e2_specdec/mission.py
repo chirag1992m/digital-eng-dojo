@@ -1,6 +1,6 @@
 META = dict(
     act=5, n=2, year=2022, title="Let the intern draft", tag="Speculative decoding",
-    minutes=20, concepts=["specdec", "mtp"], models="Any served model; MTP heads in DeepSeek V3, GLM-4.5 and Qwen3-Next serve as built-in drafters",
+    minutes=20, concepts=["specdec"], models="Any served model; MTP heads in DeepSeek V3, GLM-4.5 and Qwen3-Next serve as built-in drafters",
     brief="""
 Decoding one token takes a full pass through the big model, and at batch size 1 that pass is mostly waiting. A small draft model guesses `k` tokens, the big one scores all of them in **one** pass, and you keep the prefix that survives.
 

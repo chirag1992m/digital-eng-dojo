@@ -1,6 +1,6 @@
 META = dict(
     act=3, n=6, year=2025, title="Straighten the update", tag="Muon",
-    minutes=18, concepts=[], models="Kimi K2, GLM-4.5, INTELLECT-3",
+    minutes=18, concepts=["muon"], models="Kimi K2, GLM-4.5, INTELLECT-3",
     brief="""
 Adam rescales every weight on its own. It cannot see that a weight **matrix** is being updated along the same few directions again and again. Muon can: it takes the momentum update and replaces it with a nearly orthogonal matrix that points the same way. Every direction gets about the same step.
 

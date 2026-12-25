@@ -97,7 +97,11 @@ class Lab:
         try:
             prog = json.loads((WORK / "progress.json").read_text())
             if prog.get(mission, {}).get("passed"):
-                return load_module(WORK / f"{mission}.py", f"mine_{mission}"), True
+                mod = load_module(WORK / f"{mission}.py", f"mine_{mission}")
+                emit("used", mission=mission, mine=True)
+                return mod, True
         except Exception:
             pass
-        return load_module(d / "solution.py", f"ref_{mission}"), False
+        mod = load_module(d / "solution.py", f"ref_{mission}")
+        emit("used", mission=mission, mine=False)
+        return mod, False

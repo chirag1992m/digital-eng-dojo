@@ -23,21 +23,23 @@ def run(m, lab, field="everyone"):
         return cache[mission][0]
 
     rivals = {"everyone": R.RIVALS, "me and mini Llama 3": [r for r in R.RIVALS if r[0] == "mini Llama 3"], "only me": []}[field]
-    lab.chart("val", f"Validation loss, {SECONDS} seconds of training", "seconds on the clock", "nats per character")
+    secs = SECONDS if lab.device == "cuda" else 15
+    lab.chart("val", f"Validation loss, {secs} seconds of training", "seconds on the clock", "nats per character")
     lab.chart("cost", "Loss against cache", "cache, bytes per token", "final loss", kind="scatter")
     lab.chart("steps", "Steps that fit into the time", "", "steps", kind="bar")
     res = {}
     n = len(rivals) + 1
 
     def race(i, name, model, opts, sched, batch, aux, config, mine):
-        lab.status(f"{name}: training for {SECONDS} seconds ({i + 1} of {n})", i / n)
+        lab.status(f"{name}: training for {secs} seconds ({i + 1} of {n})", i / n)
         model = model.to(lab.device)
         size, kv = sum(p.numel() for p in model.parameters()), cache_bytes(model, data.vocab)
-        loss, steps = drive(model, data, opts(model), sched, batch, aux_weight=aux, on_eval=lambda s, v: lab.point("val", name, s, v))
+        loss, steps = drive(model, data, opts(model), sched, batch, seconds=secs, aux_weight=aux, on_eval=lambda s, v: lab.point("val", name, s, v))
         ok = size <= MAX_PARAMS and kv <= MAX_CACHE and loss == loss
         res[name] = dict(loss=loss, steps=steps, kv=kv, ok=ok)
         lab.point("cost", name, kv, loss)
         lab.bar("steps", name, steps)
+        lab.metric(name, loss, "nats", f"{steps} steps, {kv:.0f} B/tok" + ("" if ok else " (over limit)"))
         emit("race", row=dict(name=name, config=config, loss=loss, params=size, cache=kv, steps=steps, mine=mine, valid=ok))
         return model
 

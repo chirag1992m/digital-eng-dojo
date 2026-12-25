@@ -1,5 +1,5 @@
 META = dict(
-    act=3, n=7, year=2025, title="The idle experts", tag="Debug an MoE layer", kind="incident", run_any=True,
+    act=3, n=9, year=2025, title="The idle experts", tag="Debug an MoE layer", kind="incident", run_any=True,
     minutes=12, concepts=["moe"], models="",
     brief="""
 **From the training channel, 02:14**

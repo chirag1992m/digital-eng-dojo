@@ -60,9 +60,9 @@ class Stage{
   else{let d='';for(let i=0;i<r.pc.length;i+=2)d+=(i?'L':'M')+r.pc[i].toFixed(1)+','+r.pc[i+1].toFixed(1);r.s.setAttribute('d',d)}}
 }
 const X=(id,d)=>{all[id]=d};
-/* st(text, code lines to highlight, draw, broken?)  A code entry is a piece of a line, or [first, last] for a block. */
-const st=(say,code,draw,bug=false)=>({say,code:[].concat(code||[]).length?code:[],draw,bug});
+/* st(text, code lines to highlight, draw, broken?, extra?)  A code entry is a piece of a line, [first, last], or {after, text}. */
+const st=(say,code,draw,bug=false,extra={})=>{const ex=typeof bug==='object'&&bug?bug:extra,b=typeof bug==='boolean'?bug:!!ex.bug;return{say,code:[].concat(code||[]).length?code:[],draw,bug:b,title:ex.title||'',q:ex.q||null}};
 function lines(src,code){const L=src.split('\n'),out=[],find=(s,from=0)=>{const i=L.findIndex((l,n)=>n>=from&&l.includes(s));if(i<0)throw Error('not in the code: '+s);return i};
- for(const c of code){if(Array.isArray(c)){const a=find(c[0]),b=find(c[1],a);for(let i=a;i<=b;i++)out.push(i)}else out.push(find(c))}return out}
-const params=(d,p={})=>Object.fromEntries((d.params||[]).map(q=>[q.id,q.options.includes(p[q.id])?p[q.id]:q.default]));
+ for(const c of code){if(Array.isArray(c)){const a=find(c[0]),b=find(c[1],a);for(let i=a;i<=b;i++)out.push(i)}else if(c&&typeof c==='object'){const a=find(c.after),b=find(c.text,a);if(c.end){const e=find(c.end,b);for(let i=b;i<=e;i++)out.push(i)}else out.push(b)}else out.push(find(c))}return out}
+const params=(d,p={})=>Object.fromEntries((d.params||[]).map(q=>{const v=p[q.id];if(q.kind==='text'&&typeof v==='string'&&v.trim())return[q.id,v.slice(0,24)];return[q.id,q.options.includes(v)?v:q.default]}));
 return{W,H,all,X,st,lines,params,Scene,Stage,f,rng,rand,tr,dot,mm,soft,sum,range,mix,heat}})();

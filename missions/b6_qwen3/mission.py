@@ -1,6 +1,6 @@
 META = dict(
     act=2, n=6, year=2025, title="Load a real one", tag="Qwen3 0.6B in your own code",
-    minutes=30, concepts=["qk_norm", "rmsnorm", "silu", "rope", "gqa"], models="Qwen3 0.6B to 32B, and most of the gallery with small changes",
+    minutes=30, concepts=["qk_norm", "gqa", "kv_cache"], models="Qwen3 0.6B to 32B, and most of the gallery with small changes",
     brief="""
 Everything in this act is one model: RMSNorm, SwiGLU, RoPE, GQA, a KV cache, plus QK-Norm. If your parts are right, published weights will run in them. If one detail is wrong, you get fluent garbage or plain garbage.
 
