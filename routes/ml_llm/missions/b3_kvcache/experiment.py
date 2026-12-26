@@ -10,8 +10,14 @@ def run(m, lab, batch=8):
     lengths = [64, 128, 256, 512, 1024, 2048]
     if lab.device == "cpu":
         dim, layers, lengths = 256, 4, lengths[:4]
-    if batch > 8:
-        lengths = lengths[:5]  # the uncached attention matrices would not fit in 24 GB
+    elif lab.device == "mps":
+        lengths = lengths[:5] if batch <= 8 else lengths[:4]
+    elif lab.vram_gb is not None and lab.vram_gb < 12:
+        if lab.vram_gb < 8:
+            dim, heads, layers = 512, 8, 8
+        lengths = lengths[:5] if batch <= 8 else lengths[:4]
+    elif batch > 8:
+        lengths = lengths[:5]  # uncached attention matrices at L=2048, batch=32 exceed 24 GB
     lab.chart("ms", "Time for the next token", "tokens already in the sequence", "milliseconds", logx=True, logy=True)
     lab.chart("mem", "What you pay for it", "tokens already in the sequence", "cache size, MB for the batch")
 
