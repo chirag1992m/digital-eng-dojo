@@ -14,6 +14,9 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from engine.video_course.asr import parse_vtt
+from engine.video_course.ingest import IngestionManager
+from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
 from engine.video_course.providers import extract_json_object, strip_thinking
 from engine.video_course.store import CustomRouteStore, build_aligned_chunks, merge_intervals, watched_seconds
@@ -268,12 +271,130 @@ def test_http_api_smoke():
             serve.CUSTOM_STORE = orig_store
 
 
+def test_vtt_and_keyframe_dedup():
+    vtt = """WEBVTT
+
+00:00:01.000 --> 00:00:04.000
+Hello and welcome to
+
+00:00:04.000 --> 00:00:07.000
+Hello and welcome to lecture one on backprop.
+
+00:00:07.500 --> 00:00:12.000
+Today we derive the chain rule step by step.
+"""
+    segs = parse_vtt(vtt, source="yt_manual")
+    assert len(segs) >= 1 and "chain rule" in " ".join(s["text"] for s in segs)
+    assert segs[0]["source"] == "yt_manual"
+
+    from PIL import Image, ImageDraw
+    with tempfile.TemporaryDirectory() as td:
+        p1, p2, p3 = pathlib.Path(td) / "a.png", pathlib.Path(td) / "b.png", pathlib.Path(td) / "c.png"
+        im1 = Image.new("RGB", (160, 90), (240, 240, 240))
+        ImageDraw.Draw(im1).rectangle([10, 10, 80, 40], fill=(20, 20, 20))
+        im1.save(p1)
+        im1.save(p2)
+        im3 = Image.new("RGB", (160, 90), (20, 20, 20))
+        ImageDraw.Draw(im3).rectangle([70, 40, 150, 85], fill=(240, 240, 240))
+        im3.save(p3)
+        h1, h2, h3 = compute_dhash(p1), compute_dhash(p2), compute_dhash(p3)
+        assert hamming_distance(h1, h2) == 0 and hamming_distance(h1, h3) > 10
+        thumb = save_tiny_thumbnail(p1, pathlib.Path(td) / "t.webp")
+        assert thumb.is_file() and thumb.stat().st_size > 0
+
+
+def test_ingestion_cleanup_and_resumability():
+    """Verify ephemeral `.tmp/` is ALWAYS deleted (on success AND failure) and ready videos are skipped."""
+    with tempfile.TemporaryDirectory() as td:
+        store = CustomRouteStore(td)
+        pl = {
+            "playlist_id": "PL_ING",
+            "url": "https://www.youtube.com/playlist?list=PL_ING",
+            "title": "Systems Engineering",
+            "channel": "Prof Y",
+            "videos": [
+                {"id": "lec001", "title": "1. Virtual Memory", "duration_s": 900},
+                {"id": "lec002", "title": "2. Page Tables", "duration_s": 900},
+            ],
+        }
+        route = store.create_route(pl, {"verdict": "verified_course", "can_create": True}, preset="captions_llm")
+        rid = route["id"]
+
+        dl_calls = []
+
+        def fake_dl(url, vid, tmp_dir, preset, quality, settings, emit_cb=None):
+            dl_calls.append(vid)
+            pathlib.Path(tmp_dir).mkdir(parents=True, exist_ok=True)
+            (pathlib.Path(tmp_dir) / f"{vid}.mp4").write_bytes(b"fake video bytes")
+            vtt = pathlib.Path(tmp_dir) / f"manual_{vid}.en.vtt"
+            vtt.write_text(
+                "WEBVTT\n\n00:00:05.000 --> 00:01:00.000\n"
+                + "Virtual memory gives each process an isolated address space mapped to physical frames via page tables. " * 6
+                + "\n\n00:02:00.000 --> 00:04:00.000\n"
+                + "The TLB caches recent virtual-to-physical page translations so memory access stays fast. " * 6,
+                encoding="utf-8",
+            )
+            return {"media_path": pathlib.Path(tmp_dir) / f"{vid}.mp4", "manual_vtt": vtt, "auto_vtt": None, "duration_s": 900, "yt_chapters": []}
+
+        fake_guide = {
+            "tldr": "Introduces virtual memory, page tables, and TLBs.",
+            "learning_objectives": ["Explain address translation", "Explain TLB caching"],
+            "prerequisites": ["Pointers"],
+            "chapters": [
+                {"id": "ch1", "title": "Address Spaces", "start_s": 0, "end_s": 120, "summary": "Process isolation.", "visual_highlights": []},
+                {"id": "ch2", "title": "TLB Caching", "start_s": 120, "end_s": 900, "summary": "Fast lookups.", "visual_highlights": []},
+            ],
+            "concepts": [
+                {"name": "Page Table", "summary": "Maps virtual pages to physical frames.", "first_seen_s": 15, "timestamps": [15], "formula_or_code": ""},
+                {"name": "TLB", "summary": "Hardware cache for page table entries.", "first_seen_s": 130, "timestamps": [130], "formula_or_code": ""},
+            ],
+            "checkpoints": [
+                {"id": "cp1", "trigger_s": 180, "review_s": 120, "concept": "TLB", "prompt": "What does the TLB cache?", "options": ["Disk blocks", "Page translations", "Registers", "Sockets"], "answer_idx": 1, "explanation": "TLB caches virtual-to-physical mappings."},
+            ],
+            "quiz": {
+                "mcq": [{"id": "q1", "concept": "Page Table", "review_s": 15, "prompt": "What translates virtual pages?", "options": ["ALU", "Page table", "NIC", "Compiler"], "answer_idx": 1, "explanation": "Page tables translate virtual to physical frames."}],
+                "free_response": [{"id": "fr1", "concept": "TLB", "review_s": 130, "prompt": "Why does a TLB miss hurt latency?", "rubric": ["Extra memory lookups for page walk"], "model_answer": "A TLB miss requires walking page tables in main memory."}],
+            },
+        }
+        mgr = IngestionManager(store, LlamaServerManager(), FakeLLMClient(fake_guide), downloader=fake_dl)
+        try:
+            meta = mgr.process_one_video(rid, "lec001")
+            assert meta["status"] == "ready"
+            # Raw video & temp directory MUST be deleted!
+            assert not store.tmp_dir(rid, "lec001").exists()
+            assert not (store.route_dir(rid) / ".tmp").exists()
+            assert store.get_study_guide(rid, "lec001")["tldr"].startswith("Introduces")
+
+            # Calling again without force MUST skip (resumability — no duplicate download!)
+            mgr.process_one_video(rid, "lec001", force=False)
+            assert dl_calls == ["lec001"]
+
+            # Failure path MUST ALSO delete `.tmp/`
+            def failing_dl(url, vid, tmp_dir, *a, **kw):
+                pathlib.Path(tmp_dir).mkdir(parents=True, exist_ok=True)
+                (pathlib.Path(tmp_dir) / "partial.mp4").write_bytes(b"partial")
+                raise RuntimeError("Simulated network failure")
+
+            mgr.downloader = failing_dl
+            try:
+                mgr.process_one_video(rid, "lec002")
+                assert False, "Expected simulated failure"
+            except RuntimeError:
+                pass
+            assert not store.tmp_dir(rid, "lec002").exists()
+            assert store.get_video_meta(rid, "lec002")["status"] == "failed"
+        finally:
+            mgr.shutdown()
+
+
 def main():
     tests = [
         test_url_parsing,
         test_verification_gate,
         test_json_and_thinking_cleanup,
         test_store_intervals_bookmarks_and_fts,
+        test_vtt_and_keyframe_dedup,
+        test_ingestion_cleanup_and_resumability,
         test_http_api_smoke,
     ]
     for fn in tests:

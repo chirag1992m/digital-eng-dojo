@@ -1,0 +1,499 @@
+"""Sequential single-video-at-a-time multimodal ingestion queue with live SSE updates.
+
+Guarantees:
+- Only ONE video is ever downloaded at a time into `workspace/custom_routes/<rid>/.tmp/<vid>/`.
+- Raw downloaded video, WAV audio, and temporary raw frames are ALWAYS deleted in `finally:`
+  immediately after metadata (`transcript.json`, `visuals.json`, `study_guide.json`, SQLite index)
+  is saved locally.
+- Resumable: already `ready` videos are skipped unless explicitly reprocessed.
+- Re-synthesizable: can regenerate `study_guide.json` from saved transcript + visuals without re-downloading.
+"""
+import collections
+import glob
+import pathlib
+import shutil
+import threading
+import time
+
+from .asr import transcribe_video
+from .keyframes import analyze_keyframes_with_vlm, extract_deduped_keyframes
+from .store import build_aligned_chunks
+from .synthesize import synthesize_study_guide
+
+
+def _find_downloaded_files(tmp_dir, vid):
+    """Locate downloaded media file and manual vs auto VTT captions in `tmp_dir`."""
+    d = pathlib.Path(tmp_dir)
+    media = None
+    for ext in ("mp4", "mkv", "webm", "m4a", "mp3", "opus"):
+        cands = sorted(d.glob(f"{vid}*.{ext}"))
+        if cands:
+            media = cands[0]
+            break
+    manual_vtt = None
+    auto_vtt = None
+    for vtt in sorted(d.glob("*.vtt")):
+        name = vtt.name.lower()
+        if ".auto." in name or name.startswith("auto_"):
+            if auto_vtt is None:
+                auto_vtt = vtt
+        else:
+            if manual_vtt is None:
+                manual_vtt = vtt
+    return media, manual_vtt, auto_vtt
+
+
+def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, emit_cb=None):
+    """Download ONE video (plus captions/chapters metadata) into `tmp_dir` using yt-dlp."""
+    import yt_dlp
+
+    d = pathlib.Path(tmp_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    height = 720 if str(quality) == "720p" else 480
+    need_video = preset == "full"
+    need_audio = preset in ("full", "audio_llm")
+
+    def hook(info):
+        if not emit_cb:
+            return
+        if info.get("status") == "downloading":
+            tot = info.get("total_bytes") or info.get("total_bytes_estimate") or 0
+            got = info.get("downloaded_bytes") or 0
+            frac = (got / tot) if tot else None
+            pct = f" {round(100 * frac)}%" if frac is not None else ""
+            emit_cb("downloading", f"Downloading temporary video for local analysis{pct}…", frac)
+
+    browser = (((settings or {}).get("processing") or {}).get("cookies_from_browser") or "").strip()
+    common = {
+        "quiet": True,
+        "no_warnings": True,
+        "outtmpl": str(d / f"{vid}.%(ext)s"),
+        "progress_hooks": [hook],
+        "noplaylist": True,
+    }
+    if browser:
+        common["cookiesfrombrowser"] = (browser,)
+
+    # Step A: Always inspect video metadata + fetch manual captions first
+    manual_vtt = None
+    auto_vtt = None
+    meta_info = {}
+    lang_pref = (((settings or {}).get("asr") or {}).get("language") or "").strip() or "en"
+    sub_langs = [lang_pref, f"{lang_pref}-orig", f"{lang_pref}-US", f"{lang_pref}-GB", "en", "en-orig"]
+
+    with yt_dlp.YoutubeDL({
+        **common,
+        "skip_download": True,
+        "writesubtitles": True,
+        "writeautomaticsub": False,
+        "subtitleslangs": sub_langs,
+        "subtitlesformat": "vtt",
+        "outtmpl": str(d / f"manual_{vid}.%(ext)s"),
+    }) as ydl:
+        meta_info = ydl.extract_info(video_url, download=True) or {}
+
+    for p in sorted(d.glob(f"manual_{vid}*.vtt")):
+        manual_vtt = p
+        break
+
+    # Fetch auto-captions as fallback
+    if not manual_vtt:
+        try:
+            with yt_dlp.YoutubeDL({
+                **common,
+                "skip_download": True,
+                "writesubtitles": False,
+                "writeautomaticsub": True,
+                "subtitleslangs": sub_langs,
+                "subtitlesformat": "vtt",
+                "outtmpl": str(d / f"auto_{vid}.%(ext)s"),
+            }) as ydl:
+                ydl.extract_info(video_url, download=True)
+            for p in sorted(d.glob(f"auto_{vid}*.vtt")):
+                auto_vtt = p
+                break
+        except Exception:
+            pass
+
+    # Step B: Download temporary media ONLY if required by preset/ASR mode
+    asr_mode = (((settings or {}).get("asr") or {}).get("mode") or "smart_hybrid")
+    need_media_for_asr = (asr_mode == "faster_whisper") or (asr_mode == "openai_audio") or (asr_mode == "smart_hybrid" and not manual_vtt)
+
+    media_path = None
+    if need_video or (need_audio and need_media_for_asr):
+        if need_video:
+            fmt = f"best[height<={height}][ext=mp4]/bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
+        else:
+            fmt = "bestaudio[ext=m4a]/bestaudio/best"
+        with yt_dlp.YoutubeDL({**common, "format": fmt, "merge_output_format": "mp4"}) as ydl:
+            ydl.download([video_url])
+        media_path, _, _ = _find_downloaded_files(d, vid)
+
+    return {
+        "media_path": media_path,
+        "manual_vtt": manual_vtt,
+        "auto_vtt": auto_vtt,
+        "duration_s": float(meta_info.get("duration") or 0),
+        "yt_chapters": meta_info.get("chapters") or [],
+    }
+
+
+class _RouteStream:
+    def __init__(self):
+        self.events = collections.deque(maxlen=200)
+        self.seq = 0
+        self.cond = threading.Condition()
+
+    def push(self, event):
+        with self.cond:
+            self.seq += 1
+            ev = {"seq": self.seq, "at": round(time.time(), 2), **event}
+            self.events.append(ev)
+            self.cond.notify_all()
+            return ev
+
+
+class IngestionManager:
+    """Background single-video-at-a-time processor with SSE streaming, pause/resume, and prioritize."""
+
+    def __init__(self, store, llama_mgr, model_client, downloader=None):
+        self.store = store
+        self.llama_mgr = llama_mgr
+        self.model_client = model_client
+        self.downloader = downloader or download_single_video
+
+        self.lock = threading.RLock()
+        self._cond = threading.Condition(self.lock)
+        self._queue = collections.deque()  # list of {"rid": str, "vid": str, "force": bool, "resynth_only": bool}
+        self._paused_routes = set()
+        self._global_pause = False
+        self._cancel_current = False
+        self._current = None  # {"rid", "vid", "stage", "detail", "frac"}
+        self._streams = {}  # rid -> _RouteStream
+        self._stop_all = False
+        self._worker = threading.Thread(target=self._run_loop, daemon=True)
+        self._worker.start()
+
+    def stream_for(self, rid):
+        with self.lock:
+            s = self._streams.get(rid)
+            if s is None:
+                s = self._streams[rid] = _RouteStream()
+            return s
+
+    def _emit(self, rid, event):
+        self.stream_for(rid).push(event)
+
+    def queue_state(self, rid):
+        with self.lock:
+            cur = dict(self._current) if (self._current and self._current["rid"] == rid) else None
+            queued = [x["vid"] for x in self._queue if x["rid"] == rid]
+            return {
+                "route_id": rid,
+                "paused": rid in self._paused_routes or self._global_pause,
+                "active": cur,
+                "queued_video_ids": queued,
+                "queued_count": len(queued),
+            }
+
+    def enqueue_route(self, rid, only_pending=True):
+        """Queue all pending (or failed) videos in `rid` in playlist order."""
+        videos = self.store.list_videos(rid)
+        added = 0
+        with self.lock:
+            self._paused_routes.discard(rid)
+            self._global_pause = False
+            already = {(x["rid"], x["vid"]) for x in self._queue}
+            if self._current:
+                already.add((self._current["rid"], self._current["vid"]))
+            for v in videos:
+                st = v.get("status", "pending")
+                if only_pending and st in ("ready", "skipped_non_instructional"):
+                    continue
+                if (rid, v["id"]) in already:
+                    continue
+                self._queue.append({"rid": rid, "vid": v["id"], "force": False, "resynth_only": False})
+                already.add((rid, v["id"]))
+                added += 1
+            self._cond.notify_all()
+        self._emit(rid, {"t": "queue", "state": self.queue_state(rid)})
+        return added
+
+    def prioritize_video(self, rid, vid, force=False, resynth_only=False):
+        """Move `vid` to the front of the queue (and unpause its route)."""
+        with self.lock:
+            self._paused_routes.discard(rid)
+            self._global_pause = False
+            self._queue = collections.deque(x for x in self._queue if not (x["rid"] == rid and x["vid"] == vid))
+            if self._current and self._current["rid"] == rid and self._current["vid"] == vid:
+                return False
+            self._queue.appendleft({"rid": rid, "vid": vid, "force": bool(force), "resynth_only": bool(resynth_only)})
+            self._cond.notify_all()
+        self._emit(rid, {"t": "queue", "state": self.queue_state(rid)})
+        return True
+
+    def pause_route(self, rid):
+        with self.lock:
+            self._paused_routes.add(rid)
+            if self._current and self._current["rid"] == rid:
+                self._cancel_current = True
+            self._cond.notify_all()
+        self._emit(rid, {"t": "queue", "state": self.queue_state(rid)})
+
+    def resume_route(self, rid):
+        with self.lock:
+            self._paused_routes.discard(rid)
+            self._global_pause = False
+            self._cond.notify_all()
+        if not any(x["rid"] == rid for x in self._queue):
+            self.enqueue_route(rid, only_pending=True)
+        self._emit(rid, {"t": "queue", "state": self.queue_state(rid)})
+
+    def pause_for_external_gpu(self):
+        """Pause ingestion cleanly when a Dojo GPU PyTorch lab experiment begins."""
+        with self.lock:
+            self._global_pause = True
+            if self._current:
+                self._cancel_current = True
+            self._cond.notify_all()
+
+    def clear_route(self, rid):
+        with self.lock:
+            self._paused_routes.discard(rid)
+            self._queue = collections.deque(x for x in self._queue if x["rid"] != rid)
+            if self._current and self._current["rid"] == rid:
+                self._cancel_current = True
+            self._cond.notify_all()
+
+    def shutdown(self):
+        with self.lock:
+            self._stop_all = True
+            self._cancel_current = True
+            self._cond.notify_all()
+
+    def _next_job(self):
+        with self.lock:
+            while not self._stop_all:
+                if not self._global_pause:
+                    for i, item in enumerate(self._queue):
+                        if item["rid"] not in self._paused_routes:
+                            del self._queue[i]
+                            self._cancel_current = False
+                            self._current = {"rid": item["rid"], "vid": item["vid"], "stage": "starting", "detail": "Starting…", "frac": 0.0}
+                            return item
+                self._cond.wait(timeout=2.0)
+            return None
+
+    def _run_loop(self):
+        while not self._stop_all:
+            job = self._next_job()
+            if job is None:
+                return
+            rid, vid = job["rid"], job["vid"]
+            try:
+                self.process_one_video(rid, vid, force=job["force"], resynth_only=job["resynth_only"])
+            except Exception:
+                pass
+            finally:
+                with self.lock:
+                    self._current = None
+                if self.store.has_route(rid):
+                    self._emit(rid, {"t": "queue", "state": self.queue_state(rid), "summary": self.store.route_summary(rid)})
+
+            # Polite delay between sequential YouTube downloads
+            settings = self.store.get_settings()
+            delay = max(0.0, float(((settings.get("processing") or {}).get("delay_between_videos_s", 3))))
+            if delay > 0 and not job["resynth_only"] and not self._stop_all:
+                time.sleep(min(delay, 30.0))
+
+    def process_one_video(self, rid, vid, force=False, resynth_only=False):
+        """Process a single video end-to-end and ALWAYS delete its ephemeral `.tmp/<vid>/` folder."""
+        route = self.store.get_route(rid)
+        meta = self.store.get_video_meta(rid, vid)
+        if not route or not meta:
+            return None
+        if not force and not resynth_only and meta.get("status") in ("ready", "skipped_non_instructional"):
+            return meta
+
+        settings = self.store.get_settings()
+        preset = route.get("preset", "full")
+        route_opts = route.get("options") or {}
+        proc_cfg = settings.get("processing") or {}
+        tmp_dir = self.store.tmp_dir(rid, vid)
+
+        def is_cancelled():
+            return self._stop_all or self._cancel_current
+
+        def emit_stage(stage, detail, frac=None):
+            with self.lock:
+                if self._current and self._current["rid"] == rid and self._current["vid"] == vid:
+                    self._current.update({"stage": stage, "detail": detail, "frac": frac})
+            self.store.update_video_meta(rid, vid, {"status": stage, "stage_detail": detail, "error": None})
+            self._emit(rid, {
+                "t": "progress",
+                "video_id": vid,
+                "stage": stage,
+                "detail": detail,
+                "frac": frac,
+            })
+
+        try:
+            if resynth_only and meta.get("has_transcript"):
+                transcript = self.store.get_transcript(rid, vid)
+                visuals = self.store.get_visuals(rid, vid)
+                src_label = meta.get("transcript_source") or "cached"
+            else:
+                if is_cancelled():
+                    self.store.update_video_meta(rid, vid, {"status": "pending", "stage_detail": "Paused"})
+                    return None
+
+                emit_stage("downloading", "Downloading temporary video & captions (deleted right after processing)…", 0.05)
+                dl = self.downloader(
+                    meta["url"],
+                    vid,
+                    tmp_dir,
+                    preset,
+                    route_opts.get("video_quality") or proc_cfg.get("video_quality", "480p"),
+                    settings,
+                    emit_cb=emit_stage,
+                )
+                if dl.get("duration_s"):
+                    meta["duration_s"] = dl["duration_s"]
+                if dl.get("yt_chapters"):
+                    meta["yt_chapters"] = dl["yt_chapters"]
+                self.store.update_video_meta(rid, vid, {"duration_s": meta.get("duration_s", 0), "yt_chapters": meta.get("yt_chapters", [])})
+
+                if is_cancelled():
+                    self.store.update_video_meta(rid, vid, {"status": "pending", "stage_detail": "Paused"})
+                    return None
+
+                # Stage 2A: Smart Hybrid ASR
+                emit_stage("transcribing", "Starting Smart Hybrid audio transcription…", 0.05)
+                transcript, src_label = transcribe_video(
+                    tmp_dir,
+                    dl.get("media_path"),
+                    dl.get("manual_vtt"),
+                    dl.get("auto_vtt"),
+                    settings,
+                    route_opts,
+                    self.llama_mgr,
+                    emit_cb=emit_stage,
+                )
+                self.store.save_transcript(rid, vid, transcript)
+                self.store.update_video_meta(rid, vid, {"has_transcript": bool(transcript), "transcript_source": src_label})
+
+                if is_cancelled():
+                    self.store.update_video_meta(rid, vid, {"status": "pending", "stage_detail": "Paused"})
+                    return None
+
+                # Stage 2B: Deduplicated Keyframe Extraction + Local VLM
+                visuals = []
+                vis_enabled = preset == "full" and ((settings.get("vision") or {}).get("mode") != "disabled")
+                if vis_enabled and dl.get("media_path") and pathlib.Path(dl["media_path"]).is_file():
+                    emit_stage("vision", "Extracting deduplicated scene-change keyframes…", 0.05)
+                    kfs = extract_deduped_keyframes(
+                        dl["media_path"],
+                        tmp_dir / "frames",
+                        scene_threshold=float(proc_cfg.get("scene_threshold", 0.25)),
+                        min_gap_s=float(proc_cfg.get("min_frame_gap_s", 10)),
+                        max_gap_s=float(proc_cfg.get("max_frame_gap_s", 55)),
+                        max_frames=int(proc_cfg.get("max_keyframes_per_video", 70)),
+                    )
+                    if kfs:
+                        keep_thumbs = bool(route_opts.get("keep_thumbnails", proc_cfg.get("keep_thumbnails", False)))
+                        thumbs_dir = self.store.video_dir(rid, vid) / "thumbs"
+                        visuals = analyze_keyframes_with_vlm(
+                            kfs,
+                            settings,
+                            self.model_client,
+                            thumbs_dir=thumbs_dir,
+                            keep_thumbnails=keep_thumbs,
+                            emit_cb=emit_stage,
+                            cancel_check=is_cancelled,
+                        )
+                self.store.save_visuals(rid, vid, visuals)
+                self.store.update_video_meta(rid, vid, {
+                    "has_visuals": bool(visuals),
+                    "keyframes_count": sum(1 for v in visuals if v.get("kind") != "speaker_only"),
+                })
+
+            if is_cancelled():
+                self.store.update_video_meta(rid, vid, {"status": "pending", "stage_detail": "Paused"})
+                return None
+
+            # Stage 3: Hierarchical LLM Study Guide Synthesis
+            emit_stage("synthesizing", "Synthesizing chapters, main concepts, checkpoints, and quiz…", 0.2)
+            prior_concepts = self._collect_prior_concepts(rid, meta.get("index", 0))
+            guide = synthesize_study_guide(
+                meta,
+                transcript,
+                visuals,
+                settings,
+                self.model_client,
+                course_title=route.get("title", ""),
+                prior_concepts=prior_concepts,
+                emit_cb=emit_stage,
+            )
+
+            if guide.get("non_instructional"):
+                final = self.store.update_video_meta(rid, vid, {
+                    "status": "skipped_non_instructional",
+                    "stage_detail": guide.get("reason") or "Skipped (minimal instructional content)",
+                    "processed_at": time.time(),
+                    "error": None,
+                })
+                self._emit(rid, {"t": "video_done", "video_id": vid, "meta": final, "summary": self.store.route_summary(rid)})
+                return final
+
+            self.store.save_study_guide(rid, vid, guide)
+
+            # Stage 4: Aligned Multimodal Chunking + SQLite FTS5 (+ optional embeddings)
+            chunks = build_aligned_chunks(transcript, visuals, guide.get("chapters") or [])
+            if chunks and ((settings.get("embeddings") or {}).get("mode", "disabled") != "disabled"):
+                try:
+                    vecs = self.model_client.embed_texts(settings, [c["combined_text"][:2000] for c in chunks])
+                    if vecs and len(vecs) == len(chunks):
+                        for ch, vec in zip(chunks, vecs):
+                            ch["embedding"] = vec
+                except Exception:
+                    pass
+            self.store.index_video_chunks(rid, vid, meta.get("index", 0), meta.get("title", ""), chunks)
+
+            final = self.store.update_video_meta(rid, vid, {
+                "status": "ready",
+                "stage_detail": f"Ready · {len(guide.get('chapters') or [])} chapters · {len(guide.get('concepts') or [])} concepts",
+                "has_study_guide": True,
+                "processed_at": time.time(),
+                "error": None,
+                "concepts_preview": [c["name"] for c in (guide.get("concepts") or [])[:5]],
+            })
+            self._emit(rid, {"t": "video_done", "video_id": vid, "meta": final, "summary": self.store.route_summary(rid)})
+            return final
+
+        except Exception as exc:
+            err_msg = str(exc)[:600]
+            if self.store.has_route(rid):
+                final = self.store.update_video_meta(rid, vid, {
+                    "status": "failed",
+                    "stage_detail": "Processing failed",
+                    "error": err_msg,
+                })
+                self._emit(rid, {"t": "video_error", "video_id": vid, "error": err_msg, "meta": final})
+            raise
+        finally:
+            # GUARANTEED ZERO VIDEO RETENTION: always remove ephemeral scratch folder!
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            parent_tmp = tmp_dir.parent
+            try:
+                if parent_tmp.is_dir() and not any(parent_tmp.iterdir()):
+                    parent_tmp.rmdir()
+            except OSError:
+                pass
+
+    def _collect_prior_concepts(self, rid, cur_index):
+        out = []
+        for v in self.store.list_videos(rid):
+            if v.get("index", 0) >= cur_index:
+                break
+            out.extend(v.get("concepts_preview") or [])
+        return list(dict.fromkeys(out))
