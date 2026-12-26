@@ -49,10 +49,10 @@ Turn any verified YouTube course playlist into a local, interactive course route
     uv run python tools/setup_models.py          # downloads local GGUF + mmproj + Whisper for your GPU & writes settings.json
     uv run serve.py
 
-Use `uv run python tools/setup_models.py --list` to inspect the hardware-tiered presets (`compact` / `balanced` / `pro`) or `--status` to check readiness. Models are downloaded to your local Hugging Face cache (never tracked in git); you can also skip `setup_models.py` and point **Local models** at an existing `Ollama` / `vLLM` / `llama-server` endpoint or an `--hf-repo` downloaded on first use.
+Use `uv run python tools/setup_models.py --list` to inspect the hardware-tiered presets (`compact` / `balanced` / `pro`) or `--status` to check readiness. Models are never tracked in git: `setup_models.py` downloads GGUF/`mmproj`/Whisper weights into your local Hugging Face cache (`~/.cache/huggingface/hub`, or a custom folder via `--dir <path>`) and writes the resolved paths to `workspace/custom_routes/settings.json`. You can also skip `setup_models.py` and point **Local models** at an existing `Ollama` / `vLLM` / `llama-server` endpoint or an `--hf-repo` (cached by `llama-server` in `~/.cache/llama.cpp` on first use).
 
 - **Course Verification Gate**: validates the playlist is a genuine multi-lecture educational course (blocking random videos, Shorts, music playlists, and vlogs, while auto-flagging trailers/promos before downloading anything).
-- **Sequential Local Multimodal Processing (Zero Video Retention)**: downloads one video at a time to a temporary folder, transcribes via Smart Hybrid ASR (creator manual captions when available, otherwise isolated local `faster-whisper`), analyzes deduplicated scene-change keyframes with a local Vision-Language Model, synthesizes chapters/concepts/checkpoints/quizzes with a local LLM (managed `llama-server` auto-start/stop or external Ollama/vLLM/OpenAI-compatible server), indexes into local SQLite FTS5, and immediately deletes all raw video/audio.
+- **Sequential Local Multimodal Processing (Zero Video Retention)**: downloads one video at a time to `workspace/custom_routes/<route_id>/.tmp/<video_id>/`, transcribes via Smart Hybrid ASR (creator manual captions when available, otherwise isolated local `faster-whisper`), analyzes deduplicated scene-change keyframes with a local Vision-Language Model, synthesizes chapters/concepts/checkpoints/quizzes with a local LLM (managed `llama-server` auto-start/stop or external Ollama/vLLM/OpenAI-compatible server), indexes into local SQLite FTS5, and immediately deletes `.tmp/<video_id>/` (raw video/audio).
 - **Interactive Embedded YouTube Player**: tracks merged watched intervals, exact resume timestamps, timestamped bookmarks, inline **Pause & Check** checkpoints (with auto-pause toggle), grounded **Ask the Video / Ask the Course** chat with clickable `[MM:SS]` citations, and end-of-video **Mastery Quizzes** (MCQs + local-LLM-graded Feynman free-response checks).
 - **Local-First & Portable**: all generated metadata lives under gitignored `workspace/custom_routes/` (processed once, reused forever), supports **Sync playlist**, **Re-synthesize notes** (without re-downloading), and **Export / Import** lightweight metadata bundles.
 
@@ -66,7 +66,9 @@ The game/curriculum engine and progress store are route-agnostic and live outsid
 under `routes/<id>/` without touching the server or frontend:
 
 - `engine/`: route-agnostic core (`routes.py` discovery registry, `progress.py` scoring/workspace/curriculum state, `runner.py`
-  job & warm-worker pool, `worker.py` universal test/experiment runner, `harness.py` runtime-agnostic `Lab` & metrics).
+  job & warm-worker pool, `worker.py` universal test/experiment runner, `harness.py` runtime-agnostic `Lab` & metrics) plus
+  `engine/video_course/` (YouTube course verification gate, managed `llama-server` coordinator, sequential multimodal ingestion,
+  SQLite FTS5 store, and timestamp-aware Q&A / quiz grader).
 - `serve.py`: thin local HTTP/SSE server wired to `engine/`.
 - `routes/<id>/`: self-contained route plugin:
   - `route.py`: `ROUTE` metadata (id, title, acts, ranks, concept names, runtime profile `"torch"` or `"python"`, lesson bundles).
@@ -74,10 +76,12 @@ under `routes/<id>/` without touching the server or frontend:
   - `lessons/*.js`: animated lesson bundles loaded on demand for that route.
   - `data/`: optional `refs.json`, `gallery.json`, `snapshots.json`.
   - `lab/`: route-specific helper libraries (e.g. `routes/ml_llm/lab/` for GPT host, training loop, Act 6, and race helpers).
-- `web/`: route hub homepage (`#`), game & curriculum views (`app.js`), animation engine (`explain.js`), charts (`charts.js`).
-- `workspace/`: your files, progress (`progress.json`, `curriculum.json`), saved experiment runs (`runs/`), and downloads.
+- `web/`: route hub homepage (`#`), game & curriculum views (`app.js`), custom YouTube course dojo (`course.js`), animation engine (`explain.js`), charts (`charts.js`).
+- `workspace/`: your files, progress (`progress.json`, `curriculum.json`), saved experiment runs (`runs/`), custom YouTube course metadata & settings (`custom_routes/`), and downloads.
   Delete `<id>.py` or use **Start over** to reset a mission, or use **Reset progress** on a route's Curriculum page to clear
   watched lessons.
+- `tools/setup_models.py`: downloads recommended local GGUF/`mmproj`/Whisper models into `~/.cache/huggingface/hub` (or `--dir`) and writes `workspace/custom_routes/settings.json`.
+- `tools/check_video_course.py`: automated verification suite for YouTube course routes (verification gate, ingestion cleanup, Q&A, quizzes, sync, export/import, and model presets).
 - `tools/check_lessons.mjs`: for authors. Checks every route's lessons compute and draw for all settings and match highlighted code.
 - `tools/check.py`: for authors. Verifies starters fail, solutions pass, and experiments answer every prediction (supports `--route <id>`).
 - `tools/build_snapshots.py`: for authors. Captures reference run snapshots into `routes/<id>/data/snapshots.json`.
