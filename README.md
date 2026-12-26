@@ -42,6 +42,17 @@ Attention & NoPE, Multi-Token Prediction, LoRA, DPO, GRPO, distillation, samplin
 the 40-second architecture race. The sixth act, "Beyond text", covers images (ViT), vision-language models, time series,
 tables (TabPFN), 3D point clouds and weather forecasting. Every act includes a realistic debugging incident mission.
 
+### Make Your Own Route (YouTube Course Playlists)
+Turn any verified YouTube course playlist into a local, interactive course route right from the homepage (**+ Make your own route**):
+
+    uv sync --extra video
+    uv run serve.py
+
+- **Course Verification Gate**: validates the playlist is a genuine multi-lecture educational course (blocking random videos, Shorts, music playlists, and vlogs, while auto-flagging trailers/promos before downloading anything).
+- **Sequential Local Multimodal Processing (Zero Video Retention)**: downloads one video at a time to a temporary folder, transcribes via Smart Hybrid ASR (creator manual captions when available, otherwise isolated local `faster-whisper`), analyzes deduplicated scene-change keyframes with a local Vision-Language Model, synthesizes chapters/concepts/checkpoints/quizzes with a local LLM (managed `llama-server` auto-start/stop or external Ollama/vLLM/OpenAI-compatible server), indexes into local SQLite FTS5, and immediately deletes all raw video/audio.
+- **Interactive Embedded YouTube Player**: tracks merged watched intervals, exact resume timestamps, timestamped bookmarks, inline **Pause & Check** checkpoints (with auto-pause toggle), grounded **Ask the Video / Ask the Course** chat with clickable `[MM:SS]` citations, and end-of-video **Mastery Quizzes** (MCQs + local-LLM-graded Feynman free-response checks).
+- **Local-First & Portable**: all generated metadata lives under gitignored `workspace/custom_routes/` (processed once, reused forever), supports **Sync playlist**, **Re-synthesize notes** (without re-downloading), and **Export / Import** lightweight metadata bundles.
+
 ### Planned routes
 Future routes will apply the same *watch → build → predict → benchmark → debug* loop to **distributed computing**, **data
 structures & algorithms (DSA)**, **operating systems**, and **system design**.

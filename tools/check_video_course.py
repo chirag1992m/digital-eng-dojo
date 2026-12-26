@@ -518,6 +518,70 @@ def test_checkpoints_quizzes_and_feynman_grading():
         assert len(gen["added"]) == 1 and len(store.get_study_guide(rid, "raft1")["quiz"]["mcq"]) == 2
 
 
+def test_sync_resynth_and_portable_bundle():
+    """Verify playlist sync, re-synthesize without re-downloading, and portable export/import bundle."""
+    with tempfile.TemporaryDirectory() as td:
+        store = CustomRouteStore(td)
+        pl = {
+            "playlist_id": "PL_SYNC",
+            "url": "https://www.youtube.com/playlist?list=PL_SYNC",
+            "title": "Operating Systems",
+            "channel": "Prof O",
+            "videos": [{"id": "os1", "title": "1. Processes", "duration_s": 800}],
+        }
+        route = store.create_route(pl, {"verdict": "verified_course", "can_create": True})
+        rid = route["id"]
+        store.save_transcript(rid, "os1", [
+            {"start_s": 10, "end_s": 50, "text": "A process is a running program with isolated virtual memory and file descriptors. " * 4}
+        ])
+        store.save_visuals(rid, "os1", [])
+        store.update_video_meta(rid, "os1", {"has_transcript": True, "status": "ready", "transcript_source": "yt_manual"})
+        store.record_playback(rid, "os1", current_s=120, interval=[100, 120], duration_s=800)
+
+        # 1. Playlist sync adds only new video without touching os1 status or progress
+        added = store.sync_playlist_videos(rid, {
+            "videos": [
+                {"id": "os1", "title": "1. Processes", "duration_s": 800, "unavailable": False},
+                {"id": "os2", "title": "2. Threads", "duration_s": 900, "unavailable": False},
+            ]
+        })
+        assert len(added) == 1 and added[0]["id"] == "os2"
+        assert store.get_video_meta(rid, "os1")["status"] == "ready"
+        assert store.get_video_progress(rid, "os1")["resume_s"] == 120.0
+
+        # 2. Re-synthesize from cached transcript makes ZERO download calls
+        dl_called = []
+
+        def must_not_download(*a, **kw):
+            dl_called.append(True)
+            raise AssertionError("Downloader must not be called during resynth_only!")
+
+        resynth_guide = {
+            "tldr": "Updated deeper summary of OS processes.",
+            "learning_objectives": ["Understand process isolation"],
+            "prerequisites": [],
+            "chapters": [{"id": "ch1", "title": "Processes", "start_s": 0, "end_s": 800, "summary": "Isolation", "visual_highlights": []}],
+            "concepts": [{"name": "Process", "summary": "Isolated execution context", "first_seen_s": 10, "timestamps": [10], "formula_or_code": ""}],
+            "checkpoints": [],
+            "quiz": {"mcq": [], "free_response": []},
+        }
+        mgr = IngestionManager(store, LlamaServerManager(), FakeLLMClient(resynth_guide), downloader=must_not_download)
+        try:
+            m = mgr.process_one_video(rid, "os1", force=True, resynth_only=True)
+            assert not dl_called and m["status"] == "ready"
+            assert store.get_study_guide(rid, "os1")["tldr"].startswith("Updated deeper")
+        finally:
+            mgr.shutdown()
+
+        # 3. Export & Import portable metadata bundle rebuilds SQLite FTS5 cleanly
+        bundle = store.export_route_bundle(rid)
+        assert bundle["format"] == "digital-eng-dojo-video-course-v1"
+        imported = store.import_route_bundle(bundle)
+        assert imported["id"] != rid and store.has_route(imported["id"])
+        hits = store.search_chunks(imported["id"], "isolated virtual memory file descriptors")
+        assert hits and "virtual memory" in hits[0]["combined_text"]
+
+
 def main():
     tests = [
         test_url_parsing,
@@ -528,6 +592,7 @@ def main():
         test_ingestion_cleanup_and_resumability,
         test_qa_timestamp_window_and_spoiler_free,
         test_checkpoints_quizzes_and_feynman_grading,
+        test_sync_resynth_and_portable_bundle,
         test_http_api_smoke,
     ]
     for fn in tests:
