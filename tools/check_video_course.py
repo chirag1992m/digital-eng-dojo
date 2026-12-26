@@ -19,7 +19,7 @@ from engine.video_course.ingest import IngestionManager
 from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
 from engine.video_course.providers import extract_json_object, strip_thinking
-from engine.video_course.qa import build_qa_messages, stream_answer
+from engine.video_course.qa import build_qa_messages, generate_extra_practice_questions, grade_free_response, stream_answer
 from engine.video_course.store import CustomRouteStore, build_aligned_chunks, merge_intervals, watched_seconds
 from engine.video_course.verify import heuristic_course_check, parse_youtube_playlist_url, verify_course_playlist
 
@@ -454,6 +454,70 @@ def test_qa_timestamp_window_and_spoiler_free():
         assert len(hist) == 2 and hist[1]["role"] == "assistant"
 
 
+def test_checkpoints_quizzes_and_feynman_grading():
+    """Verify checkpoint scoring, MCQ quiz scoring, LLM Feynman grading, and extra practice generation."""
+    with tempfile.TemporaryDirectory() as td:
+        store = CustomRouteStore(td)
+        pl = {
+            "playlist_id": "PL_QUIZ",
+            "url": "https://www.youtube.com/playlist?list=PL_QUIZ",
+            "title": "Distributed Consensus",
+            "channel": "Prof K",
+            "videos": [{"id": "raft1", "title": "1. Raft Consensus", "duration_s": 1000}],
+        }
+        route = store.create_route(pl, {"verdict": "verified_course", "can_create": True})
+        rid = route["id"]
+        guide = {
+            "tldr": "Covers Raft leader election and log replication.",
+            "chapters": [{"id": "ch1", "title": "Leader Election", "start_s": 0, "end_s": 500, "summary": "Terms and split votes"}],
+            "concepts": [{"name": "Term", "summary": "Logical clock in Raft", "first_seen_s": 60, "timestamps": [60], "formula_or_code": ""}],
+            "checkpoints": [
+                {"id": "cp1", "trigger_s": 300, "review_s": 220, "concept": "Term", "prompt": "What does a Raft term act as?", "options": ["Wall clock", "Logical clock", "MAC address", "Checksum"], "answer_idx": 1, "explanation": "Terms act as a logical clock to detect stale leaders."},
+            ],
+            "quiz": {
+                "mcq": [
+                    {"id": "q1", "concept": "Quorum", "review_s": 400, "prompt": "Why does Raft need a majority quorum?", "options": ["Less bandwidth", "Overlap guarantees at least one node has latest committed log", "Faster hashing", "Encryption"], "answer_idx": 1, "explanation": "Any two majorities overlap."},
+                ],
+                "free_response": [
+                    {"id": "fr1", "concept": "Split Vote", "review_s": 250, "prompt": "How does Raft prevent repeated split votes?", "rubric": ["Randomized election timeouts"], "model_answer": "Each server picks a randomized election timeout so one candidate requests votes first."},
+                ],
+            },
+        }
+        store.save_study_guide(rid, "raft1", guide)
+        store.update_video_meta(rid, "raft1", {"has_study_guide": True, "status": "ready"})
+
+        # Checkpoint answer
+        vp = store.record_checkpoint_answer(rid, "raft1", "cp1", 1, True)
+        sc = store.video_scores(rid, "raft1", vp=vp, guide=guide)
+        assert sc["checkpoint_pct"] == 100
+
+        # MCQ submission
+        vp = store.record_quiz_submission(rid, "raft1", mcq_results={"q1": {"selected_idx": 1, "correct": True}}, total_questions=2)
+        assert vp["quiz"]["best_pct"] == 50  # 1 of 2 answered so far
+
+        # Local LLM Feynman free-response grading
+        feyn_client = FakeLLMClient({
+            "score_0_100": 90,
+            "verdict": "Strong understanding",
+            "feedback": "Great explanation of randomized election timeouts breaking symmetry.",
+            "strengths": ["Identified randomized election timeouts"],
+            "missing": [],
+        })
+        out = grade_free_response(store, feyn_client, rid, "raft1", "fr1", "Raft gives each follower a randomized election timeout so they don't all become candidates simultaneously.")
+        assert out["result"]["score_0_100"] == 90
+        assert out["scores"]["quiz_pct"] == 95  # (100 + 90) / 2
+        assert out["summary"]["quiz_avg"] == 95
+
+        # Generate extra practice questions -> appended & saved locally
+        gen_client = FakeLLMClient({
+            "mcq": [
+                {"concept": "Log Matching", "review_s": 600, "prompt": "What does Raft's Log Matching Property guarantee?", "options": ["Same index+term implies identical prefix", "Zero latency", "No disk writes", "Global clocks"], "answer_idx": 0, "explanation": "Inductive guarantee on log prefixes."},
+            ]
+        })
+        gen = generate_extra_practice_questions(store, gen_client, rid, "raft1", focus_concepts=["Log Matching"], count=1)
+        assert len(gen["added"]) == 1 and len(store.get_study_guide(rid, "raft1")["quiz"]["mcq"]) == 2
+
+
 def main():
     tests = [
         test_url_parsing,
@@ -463,6 +527,7 @@ def main():
         test_vtt_and_keyframe_dedup,
         test_ingestion_cleanup_and_resumability,
         test_qa_timestamp_window_and_spoiler_free,
+        test_checkpoints_quizzes_and_feynman_grading,
         test_http_api_smoke,
     ]
     for fn in tests:
