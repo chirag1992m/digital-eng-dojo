@@ -17,8 +17,72 @@ import time
 
 from .asr import transcribe_video
 from .keyframes import analyze_keyframes_with_vlm, extract_deduped_keyframes
+from .providers import find_ffmpeg
 from .store import build_aligned_chunks
 from .synthesize import synthesize_study_guide
+
+
+class _QuietLogger:
+    """Suppresses noisy yt-dlp stderr prints while capturing the last error message."""
+
+    def __init__(self):
+        self.last_error = ""
+
+    def debug(self, msg):
+        pass
+
+    def warning(self, msg):
+        pass
+
+    def error(self, msg):
+        self.last_error = str(msg or "")
+
+
+def _pick_subtitle_lang(tracks, lang_pref="en"):
+    """Pick ONE best matching subtitle language code that actually exists in yt-dlp metadata."""
+    if not isinstance(tracks, dict) or not tracks:
+        return None
+    pref = (lang_pref or "en").strip().lower()
+    candidates = [pref, f"{pref}-orig", f"{pref}-us", f"{pref}-gb", "en", "en-orig", "en-us", "en-gb"]
+    lower_map = {str(k).lower(): k for k in tracks.keys()}
+    for c in candidates:
+        if c in lower_map:
+            return lower_map[c]
+    for lk, orig in lower_map.items():
+        if lk.startswith(pref + "-") or lk.startswith("en-"):
+            return orig
+    return None
+
+
+def _download_single_vtt(video_url, out_prefix, lang_code, is_auto, base_opts):
+    """Download at most ONE subtitle track gracefully (HTTP 429 returns (None, err) instead of crashing)."""
+    import yt_dlp
+
+    logger = _QuietLogger()
+    opts = {
+        **base_opts,
+        "logger": logger,
+        "ignoreerrors": True,
+        "skip_download": True,
+        "writesubtitles": not is_auto,
+        "writeautomaticsub": bool(is_auto),
+        "subtitleslangs": [lang_code],
+        "subtitlesformat": "vtt/best",
+        "sleep_interval_subtitles": 2,
+        "outtmpl": f"{out_prefix}.%(ext)s",
+    }
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([video_url])
+    except Exception as exc:
+        return None, str(exc)
+
+    parent = pathlib.Path(out_prefix).parent
+    stem = pathlib.Path(out_prefix).name
+    for p in sorted(parent.glob(f"{stem}*.vtt")):
+        if p.is_file() and p.stat().st_size > 0:
+            return p, None
+    return None, (logger.last_error or "subtitle download unavailable")
 
 
 def _find_downloaded_files(tmp_dir, vid):
@@ -43,8 +107,13 @@ def _find_downloaded_files(tmp_dir, vid):
     return media, manual_vtt, auto_vtt
 
 
-def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, emit_cb=None):
-    """Download ONE video (plus captions/chapters metadata) into `tmp_dir` using yt-dlp."""
+def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, emit_cb=None, route_options=None):
+    """Download ONE video (plus optional captions/chapters) into `tmp_dir` using yt-dlp.
+
+    - Passes bundled `imageio-ffmpeg` (or system `ffmpeg`) via `ffmpeg_location` so format merging works.
+    - Performs ONE metadata probe first and downloads at most ONE existing subtitle track, catching
+      YouTube HTTP 429 subtitle rate-limits cleanly so local `faster-whisper` ASR can take over.
+    """
     import yt_dlp
 
     d = pathlib.Path(tmp_dir)
@@ -52,6 +121,8 @@ def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, em
     height = 720 if str(quality) == "720p" else 480
     need_video = preset == "full"
     need_audio = preset in ("full", "audio_llm")
+    asr_mode = (route_options or {}).get("asr_mode") or (((settings or {}).get("asr") or {}).get("mode") or "smart_hybrid")
+    ff = find_ffmpeg()
 
     def hook(info):
         if not emit_cb:
@@ -70,62 +141,63 @@ def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, em
         "outtmpl": str(d / f"{vid}.%(ext)s"),
         "progress_hooks": [hook],
         "noplaylist": True,
+        "retries": 3,
+        "fragment_retries": 3,
     }
+    if ff:
+        common["ffmpeg_location"] = ff
     if browser:
         common["cookiesfrombrowser"] = (browser,)
 
-    # Step A: Always inspect video metadata + fetch manual captions first
+    # Step A: Single metadata-only probe (zero subtitle HTTP calls yet)
+    meta_info = {}
+    with yt_dlp.YoutubeDL({**common, "skip_download": True, "logger": _QuietLogger()}) as ydl:
+        meta_info = ydl.extract_info(video_url, download=False) or {}
+
     manual_vtt = None
     auto_vtt = None
-    meta_info = {}
     lang_pref = (((settings or {}).get("asr") or {}).get("language") or "").strip() or "en"
-    sub_langs = [lang_pref, f"{lang_pref}-orig", f"{lang_pref}-US", f"{lang_pref}-GB", "en", "en-orig"]
 
-    with yt_dlp.YoutubeDL({
-        **common,
-        "skip_download": True,
-        "writesubtitles": True,
-        "writeautomaticsub": False,
-        "subtitleslangs": sub_langs,
-        "subtitlesformat": "vtt",
-        "outtmpl": str(d / f"manual_{vid}.%(ext)s"),
-    }) as ydl:
-        meta_info = ydl.extract_info(video_url, download=True) or {}
+    # Only hit YouTube's subtitle endpoint when ASR strategy actually uses captions, and request at most 1 track
+    if asr_mode in ("smart_hybrid", "youtube_captions"):
+        man_lang = _pick_subtitle_lang(meta_info.get("subtitles"), lang_pref)
+        if man_lang:
+            manual_vtt, sub_err = _download_single_vtt(video_url, str(d / f"manual_{vid}"), man_lang, False, common)
+            if not manual_vtt and sub_err and emit_cb:
+                if "429" in sub_err:
+                    emit_cb("downloading", "YouTube rate-limited subtitles (HTTP 429); falling back to local audio transcription…", 0.1)
 
-    for p in sorted(d.glob(f"manual_{vid}*.vtt")):
-        manual_vtt = p
-        break
+        if not manual_vtt and asr_mode == "youtube_captions":
+            auto_lang = _pick_subtitle_lang(meta_info.get("automatic_captions"), lang_pref)
+            if auto_lang:
+                auto_vtt, sub_err = _download_single_vtt(video_url, str(d / f"auto_{vid}"), auto_lang, True, common)
+                if not auto_vtt and sub_err and emit_cb and "429" in sub_err:
+                    emit_cb("downloading", "YouTube rate-limited auto-captions (HTTP 429); downloading audio for local Whisper ASR…", 0.1)
 
-    # Fetch auto-captions as fallback
-    if not manual_vtt:
-        try:
-            with yt_dlp.YoutubeDL({
-                **common,
-                "skip_download": True,
-                "writesubtitles": False,
-                "writeautomaticsub": True,
-                "subtitleslangs": sub_langs,
-                "subtitlesformat": "vtt",
-                "outtmpl": str(d / f"auto_{vid}.%(ext)s"),
-            }) as ydl:
-                ydl.extract_info(video_url, download=True)
-            for p in sorted(d.glob(f"auto_{vid}*.vtt")):
-                auto_vtt = p
-                break
-        except Exception:
-            pass
-
-    # Step B: Download temporary media ONLY if required by preset/ASR mode
-    asr_mode = (((settings or {}).get("asr") or {}).get("mode") or "smart_hybrid")
-    need_media_for_asr = (asr_mode == "faster_whisper") or (asr_mode == "openai_audio") or (asr_mode == "smart_hybrid" and not manual_vtt)
+    # Step B: Download temporary media when required for vision or audio ASR (including 429 caption fallback)
+    need_media_for_asr = (
+        asr_mode in ("faster_whisper", "openai_audio")
+        or (asr_mode == "smart_hybrid" and not manual_vtt)
+        or (asr_mode == "youtube_captions" and not manual_vtt and not auto_vtt)
+    )
 
     media_path = None
-    if need_video or (need_audio and need_media_for_asr):
+    if need_video or (need_audio and need_media_for_asr) or need_media_for_asr:
+        dl_opts = {**common}
         if need_video:
-            fmt = f"best[height<={height}][ext=mp4]/bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
+            if ff:
+                dl_opts["format"] = (
+                    f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
+                    f"best[height<={height}][ext=mp4]/"
+                    f"bestvideo[height<={height}]+bestaudio/"
+                    f"best[height<={height}]/best"
+                )
+                dl_opts["merge_output_format"] = "mp4"
+            else:
+                dl_opts["format"] = f"best[height<={height}][acodec!=none][vcodec!=none][ext=mp4]/best[height<={height}][acodec!=none][vcodec!=none]/best"
         else:
-            fmt = "bestaudio[ext=m4a]/bestaudio/best"
-        with yt_dlp.YoutubeDL({**common, "format": fmt, "merge_output_format": "mp4"}) as ydl:
+            dl_opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
+        with yt_dlp.YoutubeDL(dl_opts) as ydl:
             ydl.download([video_url])
         media_path, _, _ = _find_downloaded_files(d, vid)
 
@@ -348,6 +420,9 @@ class IngestionManager:
                     return None
 
                 emit_stage("downloading", "Downloading temporary video & captions (deleted right after processing)…", 0.05)
+                dl_kwargs = {"emit_cb": emit_stage}
+                if self.downloader is download_single_video:
+                    dl_kwargs["route_options"] = route_opts
                 dl = self.downloader(
                     meta["url"],
                     vid,
@@ -355,7 +430,7 @@ class IngestionManager:
                     preset,
                     route_opts.get("video_quality") or proc_cfg.get("video_quality", "480p"),
                     settings,
-                    emit_cb=emit_stage,
+                    **dl_kwargs,
                 )
                 if dl.get("duration_s"):
                     meta["duration_s"] = dl["duration_s"]

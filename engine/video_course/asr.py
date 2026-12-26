@@ -242,7 +242,11 @@ def transcribe_video(tmp_dir, video_path, manual_vtt_path, auto_vtt_path, settin
             segs = parse_vtt(pathlib.Path(auto_vtt_path).read_text(encoding="utf-8", errors="replace"), source="yt_auto")
             if segs:
                 return segs, "yt_auto"
-        return [], "none"
+        # If YouTube rate-limited (429) or had no captions and we downloaded audio as fallback, continue to local ASR!
+        if not video_path or not pathlib.Path(video_path).is_file():
+            return [], "none"
+        if emit_cb:
+            emit_cb("transcribing", "YouTube captions unavailable (or 429 rate-limited); using local faster-whisper…", 0.1)
 
     # 2. Local / external audio ASR requires extracting 16kHz WAV from downloaded video
     if not video_path or not pathlib.Path(video_path).is_file():
