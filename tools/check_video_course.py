@@ -16,10 +16,10 @@ sys.path.insert(0, str(ROOT))
 
 from engine.video_course.asr import parse_vtt
 from engine.video_course.ingest import IngestionManager, _pick_subtitle_lang, compute_backoff_s, is_rate_limit_error
-from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
+from engine.video_course.keyframes import compute_dhash, extract_deduped_keyframes, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
 from engine.video_course.model_presets import MODEL_PRESETS, build_settings_patch, recommend_preset
-from engine.video_course.providers import extract_json_object, strip_thinking
+from engine.video_course.providers import extract_json_object, find_ffmpeg, strip_thinking
 from engine.video_course.qa import build_qa_messages, generate_extra_practice_questions, grade_free_response, stream_answer
 from engine.video_course.store import CustomRouteStore, build_aligned_chunks, merge_intervals, watched_seconds
 from engine.video_course.verify import heuristic_course_check, parse_youtube_playlist_url, verify_course_playlist
@@ -303,6 +303,18 @@ Today we derive the chain rule step by step.
         assert hamming_distance(h1, h2) == 0 and hamming_distance(h1, h3) > 10
         thumb = save_tiny_thumbnail(p1, pathlib.Path(td) / "t.webp")
         assert thumb.is_file() and thumb.stat().st_size > 0
+
+        # Real ffmpeg keyframe extraction smoke test (verifies -fps_mode vfr compatibility)
+        ff = find_ffmpeg()
+        if ff:
+            import subprocess
+            mp4 = pathlib.Path(td) / "synth.mp4"
+            subprocess.run(
+                [ff, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=5", "-pix_fmt", "yuv420p", str(mp4)],
+                check=True,
+            )
+            kfs = extract_deduped_keyframes(mp4, pathlib.Path(td) / "frames", min_gap_s=1.0, max_gap_s=2.0, max_frames=10)
+            assert len(kfs) >= 1 and kfs[0]["path"].is_file()
 
 
 def test_ingestion_cleanup_and_resumability():
