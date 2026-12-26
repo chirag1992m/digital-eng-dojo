@@ -44,9 +44,11 @@ h_new slice   :   ...    h_last        h_new[:, -2:-1]   h_new[:, -1:]
 - **Rejected** (`verified_t2 != t2`): emit `t1`, next state `h_new[:, -2:-1]`, next token `verified_t2`, `False`.
 """,
     refs=[],
-    reads=[dict(t="DeepSeek-V3 Technical Report (Section 2.2: Multi-Token Prediction)", u="https://arxiv.org/abs/2412.19437"),
-           dict(t="Better & Faster Large Language Models via Multi-token Prediction (Gloeckle et al.)", u="https://arxiv.org/abs/2404.19737"),
-           dict(t="Gallery: Multi-Token Prediction", u="https://sebastianraschka.com/llm-architecture-gallery/mtp/")],
+    reads=[
+          dict(t='Better & Faster Large Language Models via Multi-token Prediction (Gloeckle et al., 2024)', u='https://arxiv.org/abs/2404.19737', paper=True),
+          dict(t='DeepSeek-V3 Technical Report (DeepSeek-AI, 2024 — Section 2.2 chained MTP)', u='https://arxiv.org/abs/2412.19437', paper=True),
+          dict(t='Gallery: Multi-Token Prediction', u='https://sebastianraschka.com/llm-architecture-gallery/mtp/'),
+    ],
     hints=["In `MTPModule.forward(h_prev, next_emb)`: `torch.cat([self.norm_h(h_prev), self.norm_e(next_emb)], dim=-1)`, then `self.proj(...)`, then `self.block(...)`.",
            "In `mtp_loss`: `mtp_logits[k]` (0-indexed) has length `T - (k + 1)` and aligns with `targets[:, k + 1:]`. Average the extra cross-entropy terms and multiply by `lam`.",
            "In `mtp_step`: draft `t2` from `mtp_head(h_last, tok_emb(t1))`, verify `cat([idx, t1, t2])` in one backbone pass. Compare `logits[:, -2].argmax(-1)` against `t2`: if equal, keep `[t1, t2]` and take `logits[:, -1]` / `h[:, -1:]` for the next round; else keep `[t1]` and take `real_t2` / `h[:, -2:-1]`."],

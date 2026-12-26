@@ -18,7 +18,9 @@ Run the experiment first and inspect both charts. Then commit to a diagnosis, fi
 There are **two** separate silent bugs: one in the cache management inside `speculative_generate`, and one in the rejection step inside `verify`.
 """,
     refs=[],
-    reads=[dict(t="Fast Inference from Transformers via Speculative Decoding (Leviathan et al.)", u="https://arxiv.org/abs/2211.17192")],
+    reads=[
+          dict(t='Fast Inference from Transformers via Speculative Decoding (Leviathan et al., 2022)', u='https://arxiv.org/abs/2211.17192', paper=True),
+    ],
     hints=["After a rejection at draft token `i`, `target` already pushed all `k` draft tokens into its KV cache. What sits at the tail of `target`'s cache on the next round?",
            "Calling `rollback(target, len(seq) - 1)` rewinds `target` to the last token before the newly sampled replacement, so the next round overwrites the rejected slots.",
            "Inside `verify`, after rejecting a draft token, sampling directly from `target_probs[i]` double-counts tokens where `q > p`. Sample from the normalised residual `clamp_min(p - q, 0)` instead."],

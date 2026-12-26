@@ -29,8 +29,11 @@ The experiment samples the adding model from "Pay for answers" (before RL) 32 ti
 """,
     refs=[dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch04.py", symbol="def top_p_filter(", note="`prefix < top_p` with `prefix` the mass before the token: this is the detail."),
           dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch04.py", symbol="def self_consistency_vote(", note="The full loop on Qwen3 with MATH problems.")],
-    reads=[dict(t="Categories of Inference-Time Scaling for Improved LLM Reasoning", u="https://magazine.sebastianraschka.com/p/categories-of-inference-time-scaling"),
-           dict(t="Self-Consistency (Wang et al.)", u="https://arxiv.org/abs/2203.11171")],
+    reads=[
+          dict(t='The Curious Case of Neural Text Degeneration (Holtzman et al., 2019 — Top-p / nucleus sampling)', u='https://arxiv.org/abs/1904.09751', paper=True),
+          dict(t='Self-Consistency Improves Chain of Thought Reasoning in Language Models (Wang et al., 2022)', u='https://arxiv.org/abs/2203.11171', paper=True),
+          dict(t='Categories of Inference-Time Scaling for Improved LLM Reasoning', u='https://magazine.sebastianraschka.com/p/categories-of-inference-time-scaling'),
+    ],
     hints=["Temperature divides the **logits**, before the softmax.",
            "Compute the mass in front of each sorted token: `cumsum - p`. Keep the token if that is below `top_p`. Then `scatter` back with `sorted_idx` and renormalise.",
            "`Counter.most_common` keeps insertion order for ties. Drop the `None`s first."],

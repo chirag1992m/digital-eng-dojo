@@ -13,7 +13,10 @@ Run the experiment first and look at the three charts. Then read the code. There
 The run named "healthy" uses a correct implementation with the same seed.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/07_moe/gpt_with_kv_moe.py", symbol="class MoEFeedForward", note="Compare how the expert outputs are written back.")],
-    reads=[dict(t="Gallery: MoE", u="https://sebastianraschka.com/llm-architecture-gallery/moe/")],
+    reads=[
+          dict(t='Switch Transformers: Scaling to Trillion Parameter Models (Fedus et al., 2021 — balancing loss)', u='https://arxiv.org/abs/2101.03961', paper=True),
+          dict(t='Gallery: MoE', u='https://sebastianraschka.com/llm-architecture-gallery/moe/'),
+    ],
     hints=["Raising the weight 50 times changed *nothing*. What does that say about the gradient of this term?",
            "Each token is handled by `top_k` experts, one after the other in the loop. What is left in `out[row]` when the loop ends?"],
     predict=[dict(id="cause", q="Why does the balancing loss not balance?", options=[

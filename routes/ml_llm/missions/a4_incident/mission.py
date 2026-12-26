@@ -10,7 +10,11 @@ There are three bugs. One does most of the damage. The other two would survive c
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/appendix_d.py", symbol="def train_model(", note="A training loop with a schedule, one update per batch."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/ch05.py", symbol="def evaluate_model(", note="Compare what happens after the evaluation.")],
-    reads=[dict(t="Finetuning LLMs on a Single GPU Using Gradient Accumulation", u="https://sebastianraschka.com/blog/2023/llm-grad-accumulation.html")],
+    reads=[
+          dict(t='Decoupled Weight Decay Regularization (Loshchilov & Hutter, 2017 — AdamW)', u='https://arxiv.org/abs/1711.05101', paper=True),
+          dict(t='Dropout: A Simple Way to Prevent Neural Networks from Overfitting (Srivastava et al., 2014)', u='https://jmlr.org/papers/v15/srivastava14a.html', paper=True),
+          dict(t='Finetuning LLMs on a Single GPU Using Gradient Accumulation', u='https://sebastianraschka.com/blog/2023/llm-grad-accumulation.html'),
+    ],
     hints=["Print the learning rate at every update. Compare it with `lr_at(update, updates, ...)`.",
            "What is the gradient of a sum of `accum` mean losses, compared with one large batch? Look at the gradient-norm chart. Why does AdamW not care, and why does clipping care?",
            "`evaluate` switches the model into another mode. Who switches it back?"],

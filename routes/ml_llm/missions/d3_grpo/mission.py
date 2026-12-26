@@ -34,8 +34,10 @@ The experiment trains two copies with your code. One is paid for exact answers. 
     refs=[dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch06.py", symbol="def compute_grpo_loss(", note="One prompt at a time, plain policy gradient on the summed log-prob. You write the batched version."),
           dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch06.py", symbol="def sequence_logprob(", note="Note the shift: logprobs[:-1] against token_ids[1:], then prompt_len - 1."),
           dict(repo="reasoning-from-scratch", path="ch07/03_rlvr_grpo_scripts_advanced/7_4_plus_clip_ratio.py", symbol="def compute_grpo_loss", note="Chapter 7 adds the clipped ratio, then KL and a format reward.")],
-    reads=[dict(t="The State of Reinforcement Learning for LLM Reasoning", u="https://magazine.sebastianraschka.com/p/the-state-of-llm-reasoning-model-training"),
-           dict(t="DeepSeekMath, which introduces GRPO", u="https://arxiv.org/abs/2402.03300")],
+    reads=[
+          dict(t='DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models (Shao et al., 2024 — GRPO)', u='https://arxiv.org/abs/2402.03300', paper=True),
+          dict(t='The State of Reinforcement Learning for LLM Reasoning', u='https://magazine.sebastianraschka.com/p/the-state-of-llm-reasoning-model-training'),
+    ],
     hints=["`rewards.view(-1, group_size)` gives one row per prompt. Standardise with `dim=1, keepdim=True`, then flatten again.",
            "Logits at position t predict token t + 1: `log_softmax(logits[:, :-1])`, gathered at `tokens[:, 1:]`.",
            "`ratio = exp(logp - old_logp)`; objective is `min(ratio * A, clamp(ratio, 1 - clip, 1 + clip) * A)`; the loss is minus its mean over `gen_mask`."],

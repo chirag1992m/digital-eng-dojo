@@ -20,7 +20,10 @@ The rewards are right: they come from the same checker as in "Pay for answers". 
 Run the experiment as it is, read the curves, commit to a diagnosis, then fix the code. The healthy run is drawn next to yours.
 """,
     refs=[dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch06.py", symbol="def sequence_logprob(", note="A correct version for one sequence.")],
-    reads=[dict(t="The State of Reinforcement Learning for LLM Reasoning", u="https://magazine.sebastianraschka.com/p/the-state-of-llm-reasoning-model-training")],
+    reads=[
+          dict(t='DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models (Shao et al., 2024 — GRPO)', u='https://arxiv.org/abs/2402.03300', paper=True),
+          dict(t='The State of Reinforcement Learning for LLM Reasoning', u='https://magazine.sebastianraschka.com/p/the-state-of-llm-reasoning-model-training'),
+    ],
     hints=["If the sign were wrong, accuracy would crash within a few steps. This is slower: the updates are mostly **noise**. What are they computed from?",
            "Take a 3-token sequence and write down which row of `logits` produced `tokens[1]`. Compare it with the row that the code reads.",
            "For the second bug: a rollout has about 12 generated tokens in 40 positions. Which of those positions did the model choose?"],

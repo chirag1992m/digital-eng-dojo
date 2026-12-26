@@ -39,9 +39,11 @@ TableModel.forward(x, y, n_tr):  x (B, R, F), y (B, R) → logits (B, R − n_tr
 Where people slip: leaks. The test labels sit in `y`, and the test rows sit in `x`. If test labels reach `self.label`, or test rows enter the column mean/std or attend to each other, offline scores look brilliant and production fails.
 """,
     refs=[],
-    reads=[dict(t="Code: nanoTabPFN, small enough to read", u="https://github.com/automl/nanoTabPFN"),
-           dict(t="Code: TabPFN", u="https://github.com/PriorLabs/TabPFN"),
-           dict(t="TabPFN: a transformer that solves small tabular problems in a second", u="https://arxiv.org/abs/2207.01848")],
+    reads=[
+          dict(t='TabPFN: A Transformer That Solves Small Tabular Classification Problems in a Second (Hollmann et al., 2022)', u='https://arxiv.org/abs/2207.01848', paper=True),
+          dict(t='Code: nanoTabPFN, small enough to read', u='https://github.com/automl/nanoTabPFN'),
+          dict(t='Code: TabPFN', u='https://github.com/PriorLabs/TabPFN'),
+    ],
     hints=["Mean and std from `x[:, :n_train]` only, applied to all rows, then `clamp(-5, 5)`.",
            "All rows may read columns `0 … n_train - 1` of the mask. Add the diagonal with `torch.eye(..., dtype=torch.bool)`.",
            "`known = y.clone()`, then set `known[:, n_train:]` to the extra class `self.classes`. Embed `known`, never `y`."],

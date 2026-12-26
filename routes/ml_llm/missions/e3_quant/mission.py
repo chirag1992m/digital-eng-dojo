@@ -35,9 +35,13 @@ The experiment quantises the Shakespeare model, and then a copy with **planted o
 There is no quantisation code in Raschka's two repos. This mission is written for the game.
 """,
     refs=[],
-    reads=[dict(t="From GPT-2 to gpt-oss, which covers its MXFP4 weights", u="https://magazine.sebastianraschka.com/p/from-gpt-2-to-gpt-oss-analyzing-the"),
-           dict(t="GPTQ (Frantar et al.)", u="https://arxiv.org/abs/2210.17323"),
-           dict(t="BitNet b1.58", u="https://arxiv.org/abs/2402.17764")],
+    reads=[
+          dict(t='LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale (Dettmers et al., 2022 — emergent outliers)', u='https://arxiv.org/abs/2208.07339', paper=True),
+          dict(t='GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers (Frantar et al., 2022)', u='https://arxiv.org/abs/2210.17323', paper=True),
+          dict(t='Estimating or Propagating Gradients Through Stochastic Neurons (Bengio et al., 2013 — Straight-Through Estimator)', u='https://arxiv.org/abs/1308.3432', paper=True),
+          dict(t='The Era of 1-bit LLMs: All Large Language Models are in 1.58 Bits (Ma et al., 2024 — BitNet b1.58)', u='https://arxiv.org/abs/2402.17764', paper=True),
+          dict(t='From GPT-2 to gpt-oss, which covers its MXFP4 weights', u='https://magazine.sebastianraschka.com/p/from-gpt-2-to-gpt-oss-analyzing-the'),
+    ],
     hints=["`scale = w.abs().max() / qmax`, then `round(w / scale) * scale`. The largest weight lands exactly on the grid.",
            "Reshape to `(out, -1, group_size)`, take `abs().amax(-1, keepdim=True)`, quantise, reshape back. Clamp the scale so that an all-zero group does not divide by zero.",
            "`w + (quantize(w) - w).detach()`: the value is quantised, the gradient is that of `w`."],

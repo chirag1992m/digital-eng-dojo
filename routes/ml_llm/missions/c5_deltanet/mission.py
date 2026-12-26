@@ -34,11 +34,13 @@ Without L2-normalisation (`F.normalize` in `forward`), `S k_t` would not cancel 
 - Note: `forward` already handles `self.decay=False` by setting `alpha = 1`, whereas `scan` must check `self.delta`.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/08_deltanet/README.md", symbol="class GatedDeltaNet", note="The full layer with his explanation. Here `beta` is one number per head, as in the DeltaNet paper, not one per channel, and the decay starts near 1.")],
-    reads=[dict(t="Gallery: hybrid attention", u="https://sebastianraschka.com/llm-architecture-gallery/hybrid-attention/"),
-           dict(t="From Full to Hybrid Attention in LLMs", u="https://sebastianraschka.com/blog/2026/full-to-hybrid-attention.html"),
-           dict(t="Beyond Standard LLMs", u="https://magazine.sebastianraschka.com/p/beyond-standard-llms"),
-           dict(t="Gated Delta Networks", u="https://arxiv.org/abs/2412.06464"),
-           dict(t="Parallelizing Linear Transformers with the Delta Rule", u="https://arxiv.org/abs/2406.06484")],
+    reads=[
+          dict(t='Gated Delta Networks: Improving Mamba2 with Delta Rule (Yang et al., 2024)', u='https://arxiv.org/abs/2412.06464', paper=True),
+          dict(t='Parallelizing Linear Transformers with the Delta Rule over Sequence Length (Yang et al., 2024)', u='https://arxiv.org/abs/2406.06484', paper=True),
+          dict(t='Gallery: hybrid attention', u='https://sebastianraschka.com/llm-architecture-gallery/hybrid-attention/'),
+          dict(t='From Full to Hybrid Attention in LLMs', u='https://sebastianraschka.com/blog/2026/full-to-hybrid-attention.html'),
+          dict(t='Beyond Standard LLMs', u='https://magazine.sebastianraschka.com/p/beyond-standard-llms'),
+    ],
     hints=["`S` has shape `(b, heads, head_dim, head_dim)`: rows are value dimensions, columns are key dimensions. Reading is `S @ q_t[..., None]`.",
            "Prediction for the current key: `(S @ k_t[..., None])[..., 0]`, **after** the decay. Correction: `v_t - prediction`.",
            "The write is an outer product: `S = S + (beta_t[..., None] * correction)[..., None] * k_t[..., None, :]`. Read after writing, so a token can see itself."],

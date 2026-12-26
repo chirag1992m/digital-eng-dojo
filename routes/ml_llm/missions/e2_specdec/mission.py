@@ -38,8 +38,11 @@ The experiment trains a 16-layer target and a small draft, then times real gener
 There is no speculative decoding in Raschka's two repos. This mission follows Algorithm 1 of the Leviathan paper.
 """,
     refs=[],
-    reads=[dict(t="Fast Inference from Transformers via Speculative Decoding (Leviathan et al.)", u="https://arxiv.org/abs/2211.17192"),
-           dict(t="Gallery: multi-token prediction", u="https://sebastianraschka.com/llm-architecture-gallery/mtp/")],
+    reads=[
+          dict(t='Fast Inference from Transformers via Speculative Decoding (Leviathan et al., 2022)', u='https://arxiv.org/abs/2211.17192', paper=True),
+          dict(t='Accelerating Large Language Model Decoding with Speculative Sampling (Chen et al., 2023)', u='https://arxiv.org/abs/2302.01318', paper=True),
+          dict(t='Gallery: multi-token prediction', u='https://sebastianraschka.com/llm-architecture-gallery/mtp/'),
+    ],
     hints=["Accept token `t` if `u * q[t] < p[t]`. That equals `u < p/q` without dividing by a small number.",
            "After a rejection, the target has already had its chance to accept `t`. What is still missing from `p` is `max(p - q, 0)`: sample from that, renormalised, and stop the round.",
            "`target_probs` has k + 1 rows. If all k drafts survive, the last row gives one more token at no cost."],

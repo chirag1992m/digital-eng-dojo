@@ -34,8 +34,11 @@ Implement the grouped projections, the **cache append** (before expansion), and 
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/04_gqa/gpt_with_kv_gqa.py", symbol="class GroupedQueryAttention", note="The full version, with the causal mask written out by hand."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/llama3.py", symbol="class GroupedQueryAttention(", note="The same idea with RoPE, as used by Llama 3.")],
-    reads=[dict(t="Gallery: GQA", u="https://sebastianraschka.com/llm-architecture-gallery/gqa/"),
-           dict(t="GQA paper (Ainslie et al.)", u="https://arxiv.org/abs/2305.13245")],
+    reads=[
+          dict(t='GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints (Ainslie et al., 2023)', u='https://arxiv.org/abs/2305.13245', paper=True),
+          dict(t='Fast Transformer Decoding: One Write-Head is All You Need (Shazeer, 2019 — MQA)', u='https://arxiv.org/abs/1911.02150', paper=True),
+          dict(t='Gallery: GQA', u='https://sebastianraschka.com/llm-architecture-gallery/gqa/'),
+    ],
     hints=["`W_key` and `W_value` project to `num_kv_groups * head_dim`, not to `d_out`. View them with `num_kv_groups` heads.",
            "Cache the **grouped** tensors (before expansion), and concatenate on the token dimension, `dim=2`. Caching after the expansion saves nothing.",
            "Expand with `keys.repeat_interleave(num_heads // num_kv_groups, dim=1)`: `[K1, K1, K2, K2]`. Plain `repeat` gives `[K1, K2, K1, K2]`."],

@@ -39,11 +39,13 @@ Where people slip: scaling each axis by itself. That looks tidy and turns a tall
 The data is generated: 256 points from the surface of one of eight solids, with random proportions, size, place and heading. All stand upright.
 """,
     refs=[],
-    reads=[dict(t="Code: PointNet++ in PyTorch, sampling and grouping", u="https://github.com/yanx27/Pointnet_Pointnet2_pytorch/blob/master/models/pointnet2_utils.py"),
-           dict(t="Code: PointNet++, the authors' version", u="https://github.com/charlesq34/pointnet2"),
-           dict(t="PointNet", u="https://arxiv.org/abs/1612.00593"),
-           dict(t="PointNet++", u="https://arxiv.org/abs/1706.02413"),
-           dict(t="Point Transformer", u="https://arxiv.org/abs/2012.09164")],
+    reads=[
+          dict(t='PointNet: Deep Learning on Point Sets for 3D Classification and Segmentation (Qi et al., 2016)', u='https://arxiv.org/abs/1612.00593', paper=True),
+          dict(t='PointNet++: Deep Hierarchical Feature Learning on Point Sets in a Metric Space (Qi et al., 2017)', u='https://arxiv.org/abs/1706.02413', paper=True),
+          dict(t='Point Transformer (Zhao et al., 2020)', u='https://arxiv.org/abs/2012.09164', paper=True),
+          dict(t='Code: PointNet++ in PyTorch, sampling and grouping', u='https://github.com/yanx27/Pointnet_Pointnet2_pytorch/blob/master/models/pointnet2_utils.py'),
+          dict(t="Code: PointNet++, the authors' version", u='https://github.com/charlesq34/pointnet2'),
+    ],
     hints=["Subtract the mean over the points. The radius is the largest norm per cloud, one number, used for all three axes.",
            "Keep `dist`, the distance of every point to its nearest chosen centre. After each pick: `dist = torch.minimum(dist, distance to the new centre)`, then `dist.argmax(dim=1)`.",
            "`torch.cdist(centers, xyz).topk(k, largest=False).indices` has shape `(b, c, k)`. Index with `rows[:, None, None]` and subtract `centers[:, :, None]`. For `pool`, take the maximum over the points."],

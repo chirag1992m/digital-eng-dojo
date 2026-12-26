@@ -32,8 +32,11 @@ Three small functions sit in every training script, and few people can write the
 We then sweep the learning rate twice, once with a constant rate and once with your recipe.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/appendix_d.py", symbol="def train_model(", note="Appendix D: warmup, cosine and clipping inside one training loop.")],
-    reads=[dict(t="SGDR: cosine learning rates (Loshchilov, Hutter)", u="https://arxiv.org/abs/1608.03983"),
-           dict(t="On the difficulty of training recurrent networks (gradient clipping)", u="https://arxiv.org/abs/1211.5063")],
+    reads=[
+          dict(t='SGDR: Stochastic Gradient Descent with Warm Restarts (Loshchilov & Hutter, 2016 — cosine LR)', u='https://arxiv.org/abs/1608.03983', paper=True),
+          dict(t='On the Difficulty of Training Recurrent Neural Networks (Pascanu et al., 2012 — gradient clipping)', u='https://arxiv.org/abs/1211.5063', paper=True),
+          dict(t='Decoupled Weight Decay Regularization (Loshchilov & Hutter, 2017 — AdamW)', u='https://arxiv.org/abs/1711.05101', paper=True),
+    ],
     hints=["Warmup: `initial_lr + step * (peak_lr - initial_lr) / warmup_steps`. Afterwards: `progress = (step - warmup_steps) / (total_steps - warmup_steps)`.",
            "Global norm: the square root of the sum of all squared entries of **all** gradients. Multiply every gradient by `max_norm / total`, but only if that is below 1.",
            "`p.dim() >= 2` separates weight matrices from biases and norm scales."],

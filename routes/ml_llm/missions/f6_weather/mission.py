@@ -46,9 +46,11 @@ Where people slip: forgetting `.flip(2)` when `p > 1` (so the second row beyond 
 **This is a toy planet**, not real weather. Heat is carried around by winds that follow simple rules. Real training data (ERA5) takes terabytes.
 """,
     refs=[],
-    reads=[dict(t="Code: GraphCast and GenCast", u="https://github.com/google-deepmind/graphcast"),
-           dict(t="GraphCast", u="https://arxiv.org/abs/2212.12794"),
-           dict(t="Pangu-Weather", u="https://arxiv.org/abs/2211.02556")],
+    reads=[
+          dict(t='GraphCast: Learning Skillful Medium-Range Global Weather Forecasting (Lam et al., 2022)', u='https://arxiv.org/abs/2212.12794', paper=True),
+          dict(t='Pangu-Weather: A 3D High-Resolution Model for Fast and Accurate Global Weather Forecast (Bi et al., 2022)', u='https://arxiv.org/abs/2211.02556', paper=True),
+          dict(t='Code: GraphCast and GenCast', u='https://github.com/google-deepmind/graphcast'),
+    ],
     hints=["Row centres in radians: `(arange(n) + 0.5) / n * pi - pi / 2`. The weight is the cosine, divided by its mean.",
            "For the poles: `x[:, :, :p].flip(2).roll(half, dims=-1)` goes on top, the same with the last `p` rows at the bottom. Pad east and west **after** that, so the corners are right too.",
            "`state = state + net(state)`, append, repeat. Stack along a new axis 1."],

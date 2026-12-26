@@ -31,8 +31,10 @@ Why multiply Forward KL by `τ²`? Dividing logits by `τ` shrinks `∂L/∂z_S 
 - **Detach the teacher in BOTH KLs:** call `teacher_logits.detach()` in **both** `forward_kl` and `reverse_kl`, while keeping gradients flowing into `student_logits`.
 """,
     refs=[dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch08.py", symbol="def compute_example_loss(", note="Chapter 8 distils with hard labels from DeepSeek-R1 outputs, prompt masked. The two KL losses here go beyond the book.")],
-    reads=[dict(t="Distilling the Knowledge in a Neural Network (Hinton et al.)", u="https://arxiv.org/abs/1503.02531"),
-           dict(t="On-Policy Distillation (Agarwal et al., GKD)", u="https://arxiv.org/abs/2306.13649")],
+    reads=[
+          dict(t='Distilling the Knowledge in a Neural Network (Hinton et al., 2015)', u='https://arxiv.org/abs/1503.02531', paper=True),
+          dict(t='On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes (Agarwal et al., 2023 — GKD)', u='https://arxiv.org/abs/2306.13649', paper=True),
+    ],
     hints=["Work with `log_softmax` on both sides. KL(p || q) = Σ p · (log p − log q).",
            "`F.kl_div(..., reduction='batchmean')` divides by the first dimension only. With (b, t, vocab) you want `.sum(-1).mean()`.",
            "Temperature divides **both** logits. Softening shrinks gradients by about 1/T², hence the factor T²."],

@@ -30,8 +30,10 @@ output:          (b, T, d_out)
 `self.mask` is registered as a float buffer with `1` **above** the diagonal (`j > i`). Slice and cast it via `self.mask[:T, :T].bool()` where **`True` means block** (`masked_fill(mask, -torch.inf)`). A mask off by one still trains—and its loss looks *better* than it should. The experiment shows why.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/ch03.py", symbol="class MultiHeadAttention(", note="Chapter 3. The class you are rewriting.")],
-    reads=[dict(t="A Visual Guide to Attention Variants in Modern LLMs", u="https://magazine.sebastianraschka.com/p/visual-attention-variants"),
-           dict(t="Attention Is All You Need", u="https://arxiv.org/abs/1706.03762")],
+    reads=[
+          dict(t='Attention Is All You Need (Vaswani et al., 2017)', u='https://arxiv.org/abs/1706.03762', paper=True),
+          dict(t='A Visual Guide to Attention Variants in Modern LLMs', u='https://magazine.sebastianraschka.com/p/visual-attention-variants'),
+    ],
     hints=["Shapes: `(b, t, d_out)` → `.view(b, t, num_heads, head_dim)` → `.transpose(1, 2)`. Do it for queries, keys and values.",
            "`self.mask` is 1 **above** the diagonal. Fill those scores with `-torch.inf` before the softmax, not after.",
            "Scale by `head_dim ** 0.5`, not `d_out ** 0.5`. Undo the transpose before you merge: `.transpose(1, 2).reshape(b, t, d_out)`."],

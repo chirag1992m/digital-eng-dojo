@@ -35,9 +35,11 @@ Where people slip:
 The pictures are generated: a 4 × 4 board with two coloured shapes, plus noise.
 """,
     refs=[],
-    reads=[dict(t="Raschka: Understanding Multimodal LLMs", u="https://magazine.sebastianraschka.com/p/understanding-multimodal-llms"),
-           dict(t="Code: where LLaVA merges image and text", u="https://github.com/haotian-liu/LLaVA/blob/main/llava/model/llava_arch.py"),
-           dict(t="Visual Instruction Tuning (LLaVA)", u="https://arxiv.org/abs/2304.08485")],
+    reads=[
+          dict(t='Visual Instruction Tuning (Liu et al., 2023 — LLaVA)', u='https://arxiv.org/abs/2304.08485', paper=True),
+          dict(t='Raschka: Understanding Multimodal LLMs', u='https://magazine.sebastianraschka.com/p/understanding-multimodal-llms'),
+          dict(t='Code: where LLaVA merges image and text', u='https://github.com/haotian-liu/LLaVA/blob/main/llava/model/llava_arch.py'),
+    ],
     hints=["`nn.Sequential(nn.Linear(vision_dim, text_dim), nn.GELU(), nn.Linear(text_dim, text_dim))`.",
            "`hole = ids == image_token` is a boolean `(b, t)`. Compare `hole.sum(1)` with the number of image vectors, clone the word vectors, then assign with `out[hole] = ...`.",
            "The target at index `i` is the token `i + 1`. The first answer token therefore sits at target index `answer_start - 1`. Everything before that becomes -100."],

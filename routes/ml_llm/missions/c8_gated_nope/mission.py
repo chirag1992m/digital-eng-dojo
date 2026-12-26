@@ -30,10 +30,12 @@ Softmax forces every query's attention weights to sum to 1. Even when a head has
 - **Why `sink_mass` starts at `t >= 16`:** early positions `0..15` have very few causal keys, so token 0 naturally gets high average weight (`100%` at `t=0`, `50%` at `t=1`). Averaging `weights[:, :, 16:, 0]` (when `t > 16`) isolates true attention sinks.
 """,
     refs=[],
-    reads=[dict(t="Gated Attention for Large Language Models (Qiu et al., 2025)", u="https://arxiv.org/abs/2505.06708"),
-           dict(t="SmolLM3: 3:1 RoPE and NoPE layers", u="https://huggingface.co/blog/smollm3"),
-           dict(t="The Impact of Positional Encoding on Length Generalization (NoPE)", u="https://arxiv.org/abs/2305.19466"),
-           dict(t="Gallery: Gated Attention", u="https://sebastianraschka.com/llm-architecture-gallery/gated-attention/")],
+    reads=[
+          dict(t='Gated Attention for Large Language Models (Qiu et al., 2025)', u='https://arxiv.org/abs/2505.06708', paper=True),
+          dict(t='The Impact of Positional Encoding on Length Generalization in Transformers (Kazemnejad et al., 2023 — NoPE)', u='https://arxiv.org/abs/2305.19466', paper=True),
+          dict(t='SmolLM3: 3:1 RoPE and NoPE layers', u='https://huggingface.co/blog/smollm3'),
+          dict(t='Gallery: Gated Attention', u='https://sebastianraschka.com/llm-architecture-gallery/gated-attention/'),
+    ],
     hints=["`is_nope_layer(layer_idx, rope_per_nope)`: `(layer_idx + 1) % (rope_per_nope + 1) == 0`, the exact same cadence as global layers in sliding-window stacks.",
            "In `forward`, compute `q, k, v` of shape `(b, heads, t, head_dim)`. Rotate `q` and `k` only when `self.use_rope` is `True`.",
            "After computing attention context `y` and merging heads to `(b, t, d_out)`, apply `y = y * torch.sigmoid(self.W_gate(x))` when `self.gated` is `True`, then return `self.out_proj(y)`."],

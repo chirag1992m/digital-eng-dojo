@@ -39,9 +39,12 @@ Computing an SVD per step is too slow, so Muon uses an odd quintic **Newton-Schu
 - **AdamW:** embeddings (`tok_emb`, `pos_emb`), the output head (`out_head`), norms, and 1-D biases. Token embeddings receive sparse row updates and 1-D scales have no matrix directions to orthogonalise.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch05/18_muon/gpt_train_muon.py", symbol="def create_muon_optimizers", note="He uses torch.optim.Muon with the same split of the parameters. You write the optimiser behind it.")],
-    reads=[dict(t="LLMs-from-scratch: Muon bonus material", u="https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/18_muon"),
-           dict(t="Muon is Scalable for LLM Training (Moonlight)", u="https://arxiv.org/abs/2502.16982"),
-           dict(t="Kimi K2 report", u="https://arxiv.org/abs/2507.20534")],
+    reads=[
+          dict(t='Muon: An optimizer for hidden layers in neural networks (Jordan et al., 2024 — original introduction)', u='https://kellerjordan.github.io/posts/muon/', paper=True),
+          dict(t='Muon is Scalable for LLM Training (Liu et al., 2025 — Moonlight)', u='https://arxiv.org/abs/2502.16982', paper=True),
+          dict(t='Kimi K2: Open Agentic Intelligence (Kimi Team, 2025)', u='https://arxiv.org/abs/2507.20534', paper=True),
+          dict(t='LLMs-from-scratch: Muon bonus material', u='https://github.com/rasbt/LLMs-from-scratch/tree/main/ch05/18_muon'),
+    ],
     hints=["Divide by the Frobenius norm first. It is never smaller than the largest singular value, so it is a safe and cheap bound.",
            "One iteration: `A = X @ X.T; X = a*X + b*A@X + c*A@A@X`. Transpose tall matrices first, so that `A` is the smaller square.",
            "Nesterov: `buf.lerp_(grad, 1 - mu)`, then `update = grad.lerp(buf, mu)`. Weight decay multiplies the weights before the update. The step is `lr * sqrt(max(1, rows / cols))`."],

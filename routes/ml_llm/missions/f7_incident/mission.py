@@ -20,7 +20,9 @@ TableModel.forward(x, y, n_tr):  x (B, R, F), y (B, R) → test logits (B, R −
 There are **three** silent leakage bugs in this file. One explains the 99% → 50% cliff. The other two hide inside batch evaluation and only show up when serving single queries or outlier rows.
 """,
     refs=[],
-    reads=[dict(t="TabPFN: A Transformer That Solves Small Tabular Classification Problems in a Second", u="https://arxiv.org/abs/2207.01848")],
+    reads=[
+          dict(t='TabPFN: A Transformer That Solves Small Tabular Classification Problems in a Second (Hollmann et al., 2022)', u='https://arxiv.org/abs/2207.01848', paper=True),
+    ],
     hints=["In `TableModel.forward`, `known` masks out the test labels—now check which variable is actually passed to `self.label(...)` on the next line.",
            "In `table_mask`, all `n_rows` can currently attend to all `n_rows`. A test row must read the training rows and itself, never another test row.",
            "In `scale_columns`, mean and std are computed over the whole table `x`. Restrict them to `x[:, :n_train]` so test rows cannot shift the scale."],
