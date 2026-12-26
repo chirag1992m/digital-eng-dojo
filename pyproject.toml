@@ -1,7 +1,7 @@
 [project]
-name = "llm-ablation"
+name = "digital-eng-dojo"
 version = "0.1.0"
-description = "Write the parts of a modern LLM, predict what they do, then train and measure them."
+description = "Interactive local engineering dojo & animated curriculum: build core systems from scratch, predict outcomes, run real experiments, and debug incidents."
 requires-python = ">=3.11,<3.15"
 dependencies = ["torch>=2.6", "numpy", "tokenizers>=1.0"]
 

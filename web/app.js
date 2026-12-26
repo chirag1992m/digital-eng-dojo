@@ -15,13 +15,13 @@ const predPts=(spec,g,v)=>{if(g==null||v==null)return 0;if(spec.options)return S
 const calib=()=>{let n=0,g=0;S.missions.forEach(m=>{const p=S.progress[m.id];if(p.answers&&m.predict?.length){n+=m.predict.length;g+=m.predict.length*p.score.predict/p.score.max.predict}});return n?[Math.round(100*g/n),n]:null};
 const passed=id=>S.progress[id]?.passed;
 const known=()=>{const k=new Set();S.missions.forEach(m=>{if(passed(m.id))(m.concepts||[]).forEach(c=>k.add(c))});return k};
-const theme=()=>{const r=document.documentElement,d=r.dataset.theme==='dark'||!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark';try{localStorage.setItem('ablation-theme',r.dataset.theme)}catch(e){}};
+const theme=()=>{const r=document.documentElement,d=r.dataset.theme==='dark'||!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches;r.dataset.theme=d?'light':'dark';try{localStorage.setItem('dojo-theme',r.dataset.theme)}catch(e){}};
 const NAME={rope:'RoPE',rmsnorm:'RMSNorm',moe:'MoE',gqa:'GQA',qk_norm:'QK-Norm',swa:'Sliding window',mtp:'MTP',silu:'SwiGLU',mla:'MLA',gated_attention:'Gated attention',gated_deltanet:'Gated DeltaNet',nope:'NoPE',deepseek_sparse_attention:'Sparse attention',mhc:'mHC',latent_moe:'LatentMoE',kv_sharing:'KV sharing',mha:'MHA',shortconv:'ShortConv',csa_hca:'CSA/HCA',muon:'Muon'};
 const cname=c=>NAME[c]||c.replace(/_/g,' ');
 const pbar=p=>`<div class="bar" role="img" aria-label="${pts(p)} of 100 points"><i class="a" style="width:${p.score.code}%"></i><i class="b" style="width:${p.score.predict}%"></i><i class="c" style="width:${p.score.goal}%"></i></div>`;
 const devTag=()=>{const t=S.device_type,l=S.device||'machine';if(t==='cpu')return`<span class="badge warn" title="Training steps are scaled to 12% on CPU so runs finish quickly. Predictions and goals were calibrated on GPU.">CPU · scaled steps</span>`;if(t==='mps')return`<span class="badge" title="Training steps are scaled to 40% on MPS.">Apple MPS · scaled</span>`;return`<span class="badge info">${esc(l)}</span>`};
 
-const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('ablation-'+k));localStorage.setItem('ablation-'+k,JSON.stringify(v))}catch(e){return null}};
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('dojo-'+k)??localStorage.getItem('ablation-'+k));localStorage.setItem('dojo-'+k,JSON.stringify(v))}catch(e){return null}};
 const seen=()=>new Set(S.watched||store('lessons')||[]);
 const setWatched=(id,on=true)=>{const d=seen();on?d.add(id):d.delete(id);S.watched=[...d];store('lessons',S.watched);api('watched',{id,watched:on}).catch(()=>{})};
 const modes=(learn,id='')=>{const sp=!learn&&id&&!passed(id)?'?nospoil=1':'';return`<nav class="seg" aria-label="Mode"><a href="#${id}" ${learn?'':'aria-current="page"'}>Game</a><a href="#learn${id?'/'+id+sp:''}" ${learn?'aria-current="page"':''}>Curriculum</a></nav>`};
@@ -58,15 +58,15 @@ function compareTable(runs,m){
   return`<details style="margin-top:8px"><summary class="sm">Compare ${runs.length} runs side by side</summary><div class="scroll" style="margin-top:6px"><table><tr><th>Metric</th>${runs.map((r,i)=>`<th>#${i+1} ${esc(knobTag(m,r.knobs))}${r.reference?' (ref)':''}</th>`).join('')}</tr>${names.map(n=>{const b=val(runs[0],n)?.value;return`<tr><td>${esc(n)}</td>${runs.map((r,i)=>{const e=val(r,n);if(!e)return'<td class="sm">–</td>';const d=i&&typeof e.value==='number'&&typeof b==='number'?e.value-b:null;return`<td><b>${typeof e.value==='number'?fmt(e.value):esc(e.value)}</b> ${esc(e.unit||'')}${d!=null&&Math.abs(d)>1e-6?` <span class="sm">(${d>0?'+':''}${fmt(d)})</span>`:''}</td>`}).join('')}</tr>`}).join('')}</table></div></details>`}
 
 /* ---- Curriculum home (#learn) ---- */
-function syllabus(){cur?.leave?.();cur=null;document.title='Curriculum · LLM Ablation';const d=seen(),nx=S.missions.find(m=>!d.has(m.id)),n=S.missions.filter(m=>d.has(m.id)).length;
- app.innerHTML=`<header class="top"><h2>LLM Ablation</h2>${modes(true)}<span class="sm num">${n} of ${S.missions.length} lessons watched</span>${devTag()}<button id="th">Light / dark</button></header>
+function syllabus(){cur?.leave?.();cur=null;document.title='Curriculum · Digital Eng Dojo';const d=seen(),nx=S.missions.find(m=>!d.has(m.id)),n=S.missions.filter(m=>d.has(m.id)).length;
+ app.innerHTML=`<header class="top"><h2>Digital Eng Dojo</h2>${modes(true)}<span class="sm num">${n} of ${S.missions.length} lessons watched</span>${devTag()}<button id="th">Light / dark</button></header>
  <main class="home one"><h1>Watch the computation, then read the code.</h1><p class="lead">Each lesson plays one technique step by step with real numbers, next to the finished PyTorch code. No tests, no predictions, no points. You can run the full experiment on your ${esc(S.device||'machine')} whenever you like.</p>
  ${nx?`<button class="go" data-go="${nx.id}">${n?'Continue':'Start'}: ${esc(nx.tag)}</button>`:'<p><b>You have watched every lesson.</b></p>'}
  ${ACT.slice(1).map((a,i)=>`<section class="act"><h2>${i+1}. ${a[0]}</h2><p class="sm" style="margin-bottom:10px">${a[1]}</p>${S.missions.filter(m=>m.act===i+1).map(m=>`<button class="layer les ${d.has(m.id)?'done':''} ${m===nx?'next':''}" data-go="${m.id}"><span><b>${esc(m.tag)}</b> ${passed(m.id)?'<span class="badge ok">Passed</span>':''}<br><span class="sm">${inl(Explain.all[m.id]?.idea||'')}</span></span><span class="sm r">${d.has(m.id)?'Watched':m.year}</span></button>`).join('')}</section>`).join('')}</main>`;
  $('#th').onclick=theme;$$('[data-go]').forEach(b=>b.onclick=()=>location.hash='learn/'+b.dataset.go);scrollTo(0,0)}
 
 /* ---- Curriculum lesson (#learn/<id>) ---- */
-async function lesson(id,noSpoil=false){cur?.leave?.();const m=BY[id],X=Explain.all[id],src=await api('lesson?id='+id),refs=S.refs[id]||[],next=S.missions[S.missions.indexOf(m)+1],inc=m.kind==='incident';let alive=true,es=null,busy=false,P=Explain.params(X),steps,i=0,timer=null,playing=false,shown='',marks=[],jumpMarks=[],lineToStep=new Map(),hideCode=!!noSpoil&&!passed(id),picked={};document.title=m.tag+' · LLM Ablation';
+async function lesson(id,noSpoil=false){cur?.leave?.();const m=BY[id],X=Explain.all[id],src=await api('lesson?id='+id),refs=S.refs[id]||[],next=S.missions[S.missions.indexOf(m)+1],inc=m.kind==='incident';let alive=true,es=null,busy=false,P=Explain.params(X),steps,i=0,timer=null,playing=false,shown='',marks=[],jumpMarks=[],lineToStep=new Map(),hideCode=!!noSpoil&&!passed(id),picked={};document.title=m.tag+' · Digital Eng Dojo';
  const nextB=next?`<button class="go" data-next>Next: ${esc(next.tag)}</button>`:`<a href="#learn">All lessons</a>`;
  const stepTitle=(s,k)=>{if(s.title)return s.title;const mt=(s.say||'').match(/^\*\*([^*]{2,32})\*\*/);if(mt)return mt[1].replace(/[.:]+$/,'');return String(k+1)};
  const paramCtrl=p=>{
@@ -133,13 +133,13 @@ async function lesson(id,noSpoil=false){cur?.leave?.();const m=BY[id],X=Explain.
  build();syncSpoiler();show('watch');draw(0);stop();scrollTo(0,0)}
 
 /* ---- Game home (#) ---- */
-function home(){cur?.leave?.();cur=null;document.title='LLM Ablation';
+function home(){cur?.leave?.();cur=null;document.title='Digital Eng Dojo';
  const nx=S.missions.find(m=>!passed(m.id)),k=known(),w=seen(),all=new Set(S.missions.flatMap(m=>m.concepts||[]));
  const need=g=>{const c=g.concepts.filter(c=>all.has(c));return{have:g.concepts.filter(c=>k.has(c)).length,miss:c.filter(c=>!k.has(c)),out:g.concepts.filter(c=>!all.has(c))}};
  const G=S.gallery.filter(g=>g.concepts.length).map(g=>({g,n:need(g)})),Gall=S.gallery.map(g=>({g,n:need(g)})),can=G.filter(x=>!x.n.miss.length&&x.n.have);
  const cal=calib();
  const calRows=[];S.missions.forEach(m=>{const p=S.progress[m.id];if(p.answers)(m.predict||[]).forEach(s=>{const g=p.guesses?.[s.id],v=p.answers?.[s.id];calRows.push({m,s,g,v,sc:Math.round(100*predPts(s,g,v))})})});calRows.sort((a,b)=>a.sc-b.sc);
- app.innerHTML=`<header class="top"><h2>LLM Ablation</h2>${modes(false)}<span>${esc(rank())}</span><span class="num sm">${total()} of ${S.missions.length*100} points</span>${cal?`<span class="sm num" title="How close your predictions were, on average">Calibration ${cal[0]}% over ${cal[1]}</span>`:''}${devTag()}<button id="th">Light / dark</button></header>
+ app.innerHTML=`<header class="top"><h2>Digital Eng Dojo</h2>${modes(false)}<span>${esc(rank())}</span><span class="num sm">${total()} of ${S.missions.length*100} points</span>${cal?`<span class="sm num" title="How close your predictions were, on average">Calibration ${cal[0]}% over ${cal[1]}</span>`:''}${devTag()}<button id="th">Light / dark</button></header>
  <main class="home"><div><h1>Write the part. Predict the effect. Train it.</h1><p class="lead">Each mission removes one part of a modern LLM. You write it back in PyTorch, commit to a number, and a real run on your ${esc(S.device||'machine')} settles it.</p>
  ${nx?`<button class="go" data-go="${nx.id}">${total()?'Continue':'Start'}: ${esc(nx.title)}</button>`:'<p><b>You have passed every mission.</b></p>'}
  ${calRows.length?`<details class="calib-box"><summary><b>Prediction calibration: ${cal[0]}%</b> <span class="sm">(${calRows.length} predictions, biggest surprises first)</span></summary><div class="scroll" style="margin-top:8px"><table><tr><th>Mission</th><th>Prediction</th><th>Yours</th><th>Measured</th><th>Score</th></tr>${calRows.map(r=>`<tr><td><a href="#${r.m.id}">${esc(r.m.title)}</a></td><td class="sm">${esc(r.s.q.replace(/\*\*/g,'').slice(0,72))}${r.s.q.length>72?'…':''}</td><td>${r.s.options?esc(r.g):fmt(+r.g)+' '+esc(r.s.unit||'')}</td><td><b>${r.s.options?esc(r.v):fmt(+r.v)+' '+esc(r.s.unit||'')}</b></td><td class="${r.sc>=70?'good':r.sc<35?'bad':''}"><b>${r.sc}%</b></td></tr>`).join('')}</table></div></details>`:''}
@@ -152,7 +152,7 @@ function home(){cur?.leave?.();cur=null;document.title='LLM Ablation';
  list();$('#fl').onchange=list;$('#th').onclick=theme;$$('[data-go]').forEach(b=>b.onclick=()=>location.hash=b.dataset.go)}
 
 /* ---- Game mission (#<id>) ---- */
-async function mission(id){cur?.leave?.();const m=BY[id],inc=m.kind==='incident';document.title=m.title+' · LLM Ablation';const refs=S.refs[id]||[];let P=()=>S.progress[id],tab='code',cm,mark=[],file=await api('code?id='+id),saved=(await api('runs?id='+id)).runs||[],es=null,busy=false,G={},alive=true;const ses={runs:saved,sel:saved.length-1,knobs:null};
+async function mission(id){cur?.leave?.();const m=BY[id],inc=m.kind==='incident';document.title=m.title+' · Digital Eng Dojo';const refs=S.refs[id]||[];let P=()=>S.progress[id],tab='code',cm,mark=[],file=await api('code?id='+id),saved=(await api('runs?id='+id)).runs||[],es=null,busy=false,G={},alive=true;const ses={runs:saved,sel:saved.length-1,knobs:null};
  const nextM=S.missions[S.missions.indexOf(m)+1];
  app.innerHTML=`<header class="top"><a href="#">← Missions</a><h2>${esc(m.title)}</h2>${modes(false,id)}<a class="sm" href="#learn/${id}${passed(id)?'':'?nospoil=1'}" title="Watch the animated math without spoiling the code">Visual guide</a><span class="sm">${esc(m.tag)}, ${m.year}</span><span id="sc" class="num"></span><button id="th">Light / dark</button></header>
  <div class="lab"><section class="read" aria-label="Brief">${md(m.brief)}${m.models?`<p class="sm" style="margin-top:14px">Used by ${esc(m.models)}.</p>`:''}

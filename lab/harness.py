@@ -3,7 +3,7 @@ import json, os, sys, time, importlib.util, pathlib, random
 import torch
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WORK = pathlib.Path(os.environ.get("ABLATION_WORKSPACE", ROOT / "workspace"))
+WORK = pathlib.Path(os.environ.get("DOJO_WORKSPACE") or os.environ.get("ABLATION_WORKSPACE") or (ROOT / "workspace"))
 _out = sys.__stdout__
 
 
@@ -33,8 +33,9 @@ def load_module(path, name):
 
 
 def pick_device():
-    if os.environ.get("ABLATION_DEVICE"):
-        return os.environ["ABLATION_DEVICE"]
+    dev = os.environ.get("DOJO_DEVICE") or os.environ.get("ABLATION_DEVICE")
+    if dev:
+        return dev
     if torch.cuda.is_available():
         return "cuda"
     if torch.backends.mps.is_available():

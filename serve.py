@@ -1,4 +1,4 @@
-"""Local server for LLM Ablation. Run:  uv run serve.py   then open http://127.0.0.1:8765
+"""Local server for Digital Eng Dojo. Run:  uv run serve.py   then open http://127.0.0.1:8765
 
 It runs the Python you write in the editor, with your user's rights. So it listens on this machine only,
 and refuses requests that come from other websites or other host names.
@@ -7,7 +7,7 @@ import argparse, hashlib, http.server, json, math, mimetypes, os, pathlib, shuti
 import importlib.util
 
 ROOT = pathlib.Path(__file__).resolve().parent
-WORK = pathlib.Path(os.environ.get("ABLATION_WORKSPACE", ROOT / "workspace"))
+WORK = pathlib.Path(os.environ.get("DOJO_WORKSPACE") or os.environ.get("ABLATION_WORKSPACE") or (ROOT / "workspace"))
 WORK.mkdir(parents=True, exist_ok=True)
 LOCK = threading.RLock()
 TIMEOUT = 420
@@ -46,14 +46,15 @@ GALLERY = read_json(ROOT / "data" / "gallery.json", [])
 SNAPSHOTS = read_json(ROOT / "data" / "snapshots.json", {})
 PROG = read_json(WORK / "progress.json", {})
 WATCHED = set(read_json(WORK / "curriculum.json", {}).get("watched", []))
-DEVICE = {"type": os.environ.get("ABLATION_DEVICE", "cpu"), "label": os.environ.get("ABLATION_DEVICE") or "machine"}
+_DEV_ENV = os.environ.get("DOJO_DEVICE") or os.environ.get("ABLATION_DEVICE")
+DEVICE = {"type": _DEV_ENV or "cpu", "label": _DEV_ENV or "machine"}
 RUNS_DIR = WORK / "runs"
 
 
 def probe_device():
     code = (
         "import json, os, torch\n"
-        "d = os.environ.get('ABLATION_DEVICE') or ('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')\n"
+        "d = os.environ.get('DOJO_DEVICE') or os.environ.get('ABLATION_DEVICE') or ('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')\n"
         "lbl = torch.cuda.get_device_name(0) if d.startswith('cuda') and torch.cuda.is_available() else ('Apple MPS' if d == 'mps' else 'CPU')\n"
         "print(json.dumps({'type': d, 'label': lbl}))\n"
     )
@@ -155,7 +156,7 @@ JOB = None
 
 
 def spawn():
-    env = {**os.environ, "PYTHONUNBUFFERED": "1", "ABLATION_WORKSPACE": str(WORK)}
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "DOJO_WORKSPACE": str(WORK), "ABLATION_WORKSPACE": str(WORK)}
     return subprocess.Popen([sys.executable, "-m", "lab.worker"], cwd=ROOT, env=env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
 
@@ -465,7 +466,7 @@ if __name__ == "__main__":
     srv = Server(("127.0.0.1", PORT), H)
     threading.Thread(target=probe_device, daemon=True).start()
     SPARE = spawn()
-    print(f"LLM Ablation: http://127.0.0.1:{PORT}   (your code: {WORK})", flush=True)
+    print(f"Digital Eng Dojo: http://127.0.0.1:{PORT}   (your code: {WORK})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -1,8 +1,8 @@
-# LLM Ablation
+# Digital Eng Dojo
 
-A local lab for people who already know some ML. In each mission you write the missing PyTorch code, commit to predictions,
-and then run a real experiment on your own GPU with your code. Incident missions hand you broken code to diagnose from real
-training and inference curves, then fix.
+A local, hands-on engineering lab and animated curriculum. For every topic you watch the internals animate step by step,
+write the missing implementation from scratch, commit to predictions, and run a real experiment or benchmark on your own
+machine to settle it. Incident missions hand you realistic broken code to diagnose from real metrics and curves, then fix.
 
     uv run serve.py
 
@@ -12,16 +12,24 @@ There are two modes, with a switch at the top of every page:
 
 - **Game:** write the code, pass the tests, predict, run, and compare ablation knobs across saved runs. Incident missions let
   you run the broken file first, inspect the curves, then commit your diagnosis. This is the scored part.
-- **Curriculum:** the same 36 topics as interactive animated lessons. Each plays the computation step by step with real numbers
+- **Curriculum:** the same topics as interactive animated lessons. Each plays the computation step by step with real numbers
   next to the finished code (or hidden in no-spoiler mode when opened from an unfinished game mission). Click any mapped code
   line to jump straight to its step, test your intuition with ungraded pause-and-check prompts, and run the real experiment or
   view a sample GPU run. Nothing in this mode changes the game score.
 
-There are six acts. The first five cover language models—from BPE and GPT-2 through Llama 3, Qwen3, MLA, MoE, Gated DeltaNet,
-Muon, Gated Attention & NoPE, Multi-Token Prediction, LoRA, DPO, GRPO, distillation, sampling, speculative decoding,
-quantisation, and the 40-second architecture race. The sixth, "Beyond text", covers images, vision-language models, time series,
-tables, 3D point clouds and weather. Every act includes a realistic debugging incident mission.
+## Routes
 
+### Route 1: Modern ML & LLMs (6 acts, 36 missions)
+The first five acts cover language models—from BPE and GPT-2 through Llama 3, Qwen3, MLA, MoE, Gated DeltaNet, Muon, Gated
+Attention & NoPE, Multi-Token Prediction, LoRA, DPO, GRPO, distillation, sampling, speculative decoding, quantisation, and
+the 40-second architecture race. The sixth act, "Beyond text", covers images (ViT), vision-language models, time series,
+tables (TabPFN), 3D point clouds and weather forecasting. Every act includes a realistic debugging incident mission.
+
+### Planned routes
+Future routes will apply the same *watch → build → predict → benchmark → debug* loop to **distributed computing**, **data
+structures & algorithms (DSA)**, **operating systems**, and **system design**.
+
+## Layout
 
 - `missions/<id>/`: `mission.py` (text), `starter.py`, `solution.py`, `tests.py`, `experiment.py`
 - `workspace/`: your files, progress, saved experiment runs (`runs/`), and downloads. Delete `<id>.py` or use Start over to reset a mission.
@@ -32,5 +40,5 @@ tables, 3D point clouds and weather. Every act includes a realistic debugging in
 - `tools/build_snapshots.py`: for authors. Captures reference GPU run snapshots into `data/snapshots.json` for Curriculum mode.
 - `tools/build_data.py <clones> <slugs.txt>`: rebuilds the code excerpts and the gallery data.
 
-Code references come from Sebastian Raschka's repositories. His repositories do not cover act 6 or some newer missions, which
-link to the papers and public code instead. See `THIRD_PARTY.md`.
+Code references in Acts 1–5 come from Sebastian Raschka's repositories. His repositories do not cover act 6 or some newer
+missions, which link to the papers and public code instead. See `THIRD_PARTY.md` and `LICENSE`.
