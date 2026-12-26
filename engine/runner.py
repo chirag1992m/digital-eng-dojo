@@ -22,11 +22,12 @@ class Job:
 class Runner:
     """Runs one job at a time with per-runtime warm spare worker processes."""
 
-    def __init__(self, root, work, registry, store):
+    def __init__(self, root, work, registry, store, on_before_gpu_job=None):
         self.root = root
         self.work = work
         self.reg = registry
         self.store = store
+        self.on_before_gpu_job = on_before_gpu_job
         self.lock = threading.RLock()
         self.spares = {}
         self.job = None
@@ -81,6 +82,11 @@ class Runner:
         lid = spec["id"]
         route = self.reg.level_route(lid)
         runtime = route.get("runtime", "python")
+        if runtime == "torch" and callable(self.on_before_gpu_job):
+            try:
+                self.on_before_gpu_job()
+            except Exception:
+                pass
         full_spec = {
             **spec,
             "route": route["id"],

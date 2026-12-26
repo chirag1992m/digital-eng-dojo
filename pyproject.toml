@@ -5,5 +5,8 @@ description = "Interactive local engineering dojo & animated curriculum: build c
 requires-python = ">=3.11,<3.15"
 dependencies = ["torch>=2.6", "numpy", "tokenizers>=1.0"]
 
+[project.optional-dependencies]
+video = ["yt-dlp>=2025.1", "Pillow>=10.0", "imageio-ffmpeg>=0.5"]
+
 [tool.uv]
 package = false
