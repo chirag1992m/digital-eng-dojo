@@ -4,7 +4,31 @@ META = dict(
     brief="""
 Take a trained model and round its weights to a few bits. The number of bits gets the headlines. The **granularity of the scale** does the work.
 
-Write symmetric fake quantisation with one scale per tensor and with one scale per group of neighbouring weights, then the one-liner that lets gradients through the rounding, and the honest storage cost with scales included.
+Write symmetric absmax fake quantisation (per-tensor and per-group), the straight-through estimator (STE) that lets gradients pass through rounding, and the honest storage cost with scales included.
+
+### Formula
+
+```math
+1. Symmetric absmax fake quantisation (b bits, levels {−q_max, …, +q_max}):
+   q_max = 2^(b−1) − 1                        (1 for 2-bit, 3 for 3-bit, 7 for 4-bit)
+   s     = max(max(|w|) / q_max, 10⁻⁸)        (clamp_min(1e-8) guards all-zero groups)
+   q     = clamp(round(w / s), −q_max, q_max)
+   ŵ     = q · s                              ⇒  worst-case error  |ŵ − w| ≤ s / 2
+
+2. Straight-Through Estimator (QAT):
+   ŵ_STE = w + stopgrad(Q(w) − w)             ⇒  forward: Q(w),   backward: ∂ŵ_STE / ∂w = 1
+
+3. Effective storage per weight (group size g, scale width b_scale = 16 bits):
+   b_eff = b  (per-tensor)    or    b_eff = b + b_scale / g  (per-group)
+```
+
+### Shapes & Contracts
+
+- `quantize(w, bits, group_size=None)`: `w` has shape `(out, in)` → returns `(out, in)`.
+  - When `group_size` is given (`in % group_size == 0`), group along the **input** dimension: reshape `(out, in) → (out, in // g, g)`, take `abs().amax(dim=-1, keepdim=True)`, quantise, and reshape back to `(out, in)`.
+  - Guard **both** per-tensor and per-group scales with `.clamp_min(1e-8)` so an all-zero tensor or group never produces `0 / 0 = NaN`.
+- `quantize_ste(w, bits, group_size=None)`: same shape `(out, in)`, forward equals `quantize(...)`, backward gradient is `1` everywhere.
+- `bits_per_weight(bits, group_size=None, scale_bits=16)`: returns `bits` when `group_size is None`, else `bits + scale_bits / group_size`.
 
 The experiment quantises the Shakespeare model, and then a copy with **planted outliers**: one value channel per head multiplied by 20 and undone in the next layer. The function is identical. The weights are not.
 

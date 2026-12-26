@@ -4,14 +4,14 @@ import torch.nn as nn
 
 
 def scale_columns(x, n_train):
-    """x (b, rows, feats). Standardise every column using training rows only, clip to +-5."""
+    """x: (b, rows, feats) -> (b, rows, feats). Standardise every column using training rows only, clip to +-5."""
     mean = x.mean(dim=1, keepdim=True)
     std = x.std(dim=1, keepdim=True) + 1e-6
     return ((x - mean) / std).clamp(-5, 5)
 
 
 def table_mask(n_train, n_rows, device=None):
-    """(n_rows, n_rows), True = may attend. Every row reads training rows; each test row also reads itself only."""
+    """Returns bool mask (n_rows, n_rows), True = may attend. Every row reads training rows; each test row also reads itself only."""
     return torch.ones(n_rows, n_rows, dtype=torch.bool, device=device)
 
 

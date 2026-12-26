@@ -2,11 +2,34 @@ META = dict(
     act=3, n=3, year=2025, title="Forget on purpose", tag="Sliding-window attention",
     minutes=18, concepts=["swa"], models="Gemma 3, OLMo 3, gpt-oss, MiMo-V2-Flash",
     brief="""
-GQA and MLA make each cached token smaller. The cache still grows with the context. A sliding window stops the growth: a layer that only looks back `W` tokens never needs older entries again, so it can drop them.
+GQA and MLA shrink each cached token, yet the KV cache still grows linearly with context length. **Sliding-window attention** caps cache growth: a layer that only attends `W` tokens back never needs older keys again, so it evicts them.
 
-Implement the band mask, the **rolling cache**, and the layer pattern (`r` window layers, then one global layer, as in Gemma 3).
+### Formula
 
-Where people slip: after trimming, index 0 of the cache is no longer position 0 of the text. Build the mask from *distances*, counted back from the newest token. And think about how many old entries the next token can still see. It is not `W`.
+```math
+Local key/query indices (relative to the possibly trimmed key tensor of length total):
+  q_pos = [total − num_tokens, ..., total − 1]    # (num_tokens, 1)
+  k_pos = [0, 1, ..., total − 1]                  # (1, total)
+  dist  = q_pos − k_pos                           # (num_tokens, total)
+
+Mask (SDPA polarity: True = attend, False = block):
+  global (window = None):   mask = (dist ≥ 0)
+  window (window = W):      mask = (dist ≥ 0) & (dist < W)
+
+Rolling cache retention (stored after concatenating new keys):
+  keep = total          if window is None
+  keep = W − 1          if window = W     (so next token sees (W − 1) + 1 = W)
+
+Stacked receptive field (L window layers):  1 + L · (W − 1) tokens
+Gemma-style cadence (0-based layer_idx):    is_global ⟺ (layer_idx + 1) % (r + 1) == 0
+```
+
+### Shapes & Edge Cases
+
+- `q`: `(b, num_heads, num_tokens, head_dim)`; `k, v` after cache concat: `(b, num_heads, total, head_dim)`.
+- **Trim what you store, not `k, v` used in this step:** compute `start = max(0, total - keep)` and store `k[:, :, start:], v[:, :, start:]` in `self.cache_k, self.cache_v`. Note that `window = 1` sets `keep = 0`, storing an empty slice (`start = total`) — each token sees only itself.
+- **Re-indexing after eviction:** once old tokens are dropped, index `0` of `k` is no longer position `0` of the text. Building `q_pos` and `k_pos` from `total = k.shape[2]` keeps `dist = q_pos - k_pos` exact for any prompt length or decode chunk size.
+- `is_global(layer_idx, local_per_global)` is **0-based**: with `local_per_global = 5`, layers `5, 11, ...` are global; with `local_per_global = 0`, every layer is global.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/06_swa/gpt_with_kv_swa.py", symbol="class MultiHeadAttentionWithSWA", note="His version, with the same trimming step."),
           dict(repo="LLMs-from-scratch", path="ch04/10_kv-sharing/gpt_with_kv_sharing.py", symbol="class MultiHeadAttentionWithKVSharing", note="A further step used by Gemma 4: later layers reuse the keys and values of earlier ones.")],

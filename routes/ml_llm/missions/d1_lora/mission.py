@@ -2,11 +2,33 @@ META = dict(
     act=4, n=1, year=2021, title="A small correction", tag="SFT masking and LoRA",
     minutes=20, concepts=["lora"], models="BTL-3 27B (rank 32), Phi-4-mini's vision and speech adapters",
     brief="""
-Teach the Shakespeare base model one instruction: `say: once more` → `SHOUT: ONCE MORE`. You write both halves of the job.
+Teach the Shakespeare base model one instruction: `say: once more` → `SHOUT: ONCE MORE`. You write both halves of the job: answer-only SFT masking and low-rank adapters (LoRA).
 
-**The mask.** Only answer tokens should be scored. The first answer token is predicted from the *last prompt token*, and that boundary is the usual off-by-one.
+### Formula
 
-**The adapter.** Freeze everything, add a low-rank path `x A B · alpha / rank` beside every linear layer. The fresh adapter must not change the model.
+```math
+SFT target mask (position j of targets = ids[:, j + 1]):
+  inputs  = ids[:, :-1],    targets = ids[:, 1:].clone()
+  scored iff  prompt_len <= j + 1 < total_len   else  ignore_index (-100)
+
+LoRA forward & inference merge:
+  h = x Wᵀ + (α / r) · (x A) B          (W frozen; merge at inference: W + (α / r)(A B)ᵀ)
+  A ~ Kaiming uniform (a = √5),  B = 0  ⇒  Δh = 0 at step 0
+
+Why B = 0 and A ≠ 0 (and why A = B = 0 is dead):
+  ∂L/∂B = (α / r) (x A)ᵀ (∂L/∂h)        ≠ 0 at step 0 because A ≠ 0
+  ∂L/∂A = (α / r) xᵀ (∂L/∂h) Bᵀ         = 0 at step 0, nonzero once B moves
+
+Trainable parameters per layer:
+  LoRA = r · (d_in + d_out)    vs    Full = d_in · d_out
+```
+
+### Shapes
+
+- `ids`: `(b, t)` → `inputs`, `targets`: `(b, t - 1)`; `prompt_lens`, `total_lens`: `(b,)` (broadcast against `pos = arange(1, t)`).
+- `x`: `(..., in_dim)`, `A`: `(in_dim, rank)`, `B`: `(rank, out_dim)` → `LoRALayer(x)`: `(..., out_dim)`.
+- **Boundary watch:** the first answer token sits at `ids[:, prompt_len]` and is predicted from the *last prompt token* at `inputs[:, prompt_len - 1]`, so it **must** be kept.
+- **Freeze order:** freeze all base parameters *before* replacing every nested `nn.Linear` with `LinearWithLoRA`, otherwise you freeze your own adapters.
 
 The experiment tunes full weights and ranks 1, 4 and 16 for the same number of steps, then asks what is left of the Shakespeare model.
 """,

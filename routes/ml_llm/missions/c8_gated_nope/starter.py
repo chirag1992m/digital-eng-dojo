@@ -4,7 +4,8 @@ import torch.nn.functional as F
 
 
 def is_nope_layer(layer_idx, rope_per_nope=3):
-    """Returns True on every (rope_per_nope + 1)-th layer: e.g. with 3, layers 3, 7, 11 drop RoPE."""
+    """0-based cadence: True on every (rope_per_nope + 1)-th layer.
+    Formula: (layer_idx + 1) % (rope_per_nope + 1) == 0  (e.g. r=3 -> layers 3, 7, 11; r=1 -> 1, 3, 5)."""
     # TODO 1: return True when this layer should omit RoPE
     raise NotImplementedError
 
@@ -34,20 +35,23 @@ class GatedAttention(nn.Module):
         self.W_query = nn.Linear(d_in, d_out, bias=False)
         self.W_key = nn.Linear(d_in, d_out, bias=False)
         self.W_value = nn.Linear(d_in, d_out, bias=False)
-        # TODO 2: create self.W_gate (d_in -> d_out, bias=True) when gated is True, else None
+        # TODO 2: create self.W_gate = nn.Linear(d_in, d_out, bias=True) when gated is True, else None
+        #         (bias=True lets channels learn a default open/closed threshold independent of x)
         self.W_gate = None
         self.out_proj = nn.Linear(d_out, d_out, bias=False)
         cos, sin = rope_tables(self.head_dim, max_len, theta)
         self.register_buffer("cos", cos, persistent=False)
         self.register_buffer("sin", sin, persistent=False)
-        self.sink_mass = None  # filled during forward: mean attention weight on position 0 (for t >= 16)
+        # Skip t < 16 when t > 16 because early causal rows have few keys and naturally put high weight on pos 0
+        self.sink_mass = None
 
     def forward(self, x):
+        """x: (b, t, d_in) -> (b, t, d_out). Computes out_proj(context * sigmoid(W_gate(x))) when gated."""
         b, t, _ = x.shape
         split = lambda z: z.view(b, t, self.num_heads, self.head_dim).transpose(1, 2)
         q, k, v = split(self.W_query(x)), split(self.W_key(x)), split(self.W_value(x))
 
-        # TODO 3: apply RoPE to q and k only when self.use_rope is True
+        # TODO 3: if self.use_rope is True, rotate q and k with apply_rope(..., self.cos, self.sin)
 
         scores = (q @ k.transpose(2, 3)) / (self.head_dim ** 0.5)
         mask = torch.ones(t, t, dtype=torch.bool, device=x.device).triu(1)
@@ -58,5 +62,6 @@ class GatedAttention(nn.Module):
             self.sink_mass = weights[:, :, :, 0].mean().detach()
 
         y = (weights @ v).transpose(1, 2).reshape(b, t, self.d_out)
-        # TODO 4: if self.gated, multiply y by sigmoid(self.W_gate(x)) before out_proj
+        # TODO 4: if self.gated, apply per-channel gate y = y * torch.sigmoid(self.W_gate(x)),
+        #         then return self.out_proj(y)
         raise NotImplementedError

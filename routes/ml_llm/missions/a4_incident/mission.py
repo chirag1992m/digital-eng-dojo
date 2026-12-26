@@ -19,7 +19,21 @@ There are three bugs. One does most of the damage. The other two would survive c
     debrief="""
 **1. The schedule counts micro-batches.** With 4 micro-batches per update, the learning rate reaches its floor after a quarter of the run. This is the bug that costs the loss. Its signature: the curve goes flat at a point that moves when you change the accumulation setting. Try the knob.
 
-**2. The loss is not divided by the number of micro-batches.** Gradients are 4× too large. AdamW normalises by gradient size, so you hardly notice. Clipping does notice: with a threshold of 1.0 it now cuts almost every step. With SGD this bug would be loud.
+**2. The loss is not divided by the number of micro-batches.** Gradients are `K×` too large. AdamW normalises by gradient size, so you hardly notice. Clipping does notice: with a threshold of 1.0 it now cuts almost every step. With SGD this bug would be loud.
+
+### Why AdamW Hides Bug 2 (While Clipping Exposes It)
+
+```math
+True large-batch gradient:  ∇_θ L_full = (1 / K) Σ_{k=1..K} ∇_θ L_k
+Unscaled accumulation:      g' = K · g
+
+AdamW moments scale with K and K²:
+  m' = K · m,    v' = K² · v
+  m̂' / (√v̂' + ε) ≈ (K · m̂) / (K · √v̂) = m̂ / √v̂     ← K cancels out!
+
+Gradient clipping sees the raw norm:
+  ‖g'‖₂ = K · ‖g‖₂                                  ← K does NOT cancel!
+```
 
 **3. evaluate() leaves the model in eval mode.** Dropout is off from the first evaluation on. Training loss looks a little better, and the model overfits more on a longer run.
 

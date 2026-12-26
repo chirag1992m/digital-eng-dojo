@@ -4,9 +4,31 @@ META = dict(
     brief="""
 A transformer takes a list of vectors. It never asked for words. Cut an image into squares, flatten each one, project it, and the blocks you know from the first acts can read pictures.
 
-Implement `patchify`, a position code with separate halves for **row and column**, and the forward pass. The encoder you get is the GPT block without the causal mask: a picture has no future to hide.
+Implement `patchify`, a 2D sinusoidal position code with separate halves for **row and column**, and the forward pass. The encoder you get is the GPT block without the causal mask: a picture has no future to hide.
 
-Where people slip: a `reshape` straight to `(b, n, c * p * p)` has the right shape and the wrong pixels. It cuts strips, not squares. Nothing crashes.
+### Formula
+
+```math
+Patch count:    N = (H / p) · (W / p)       (full attention cost ∝ N² ∝ p⁻⁴)
+Patch tokens:   X₀ = Patchify(I) · W_E + P  ∈ ℝ^(B × N × D)
+2D sin/cos:     P[i] = [ axis(r_i, D/2) ‖ axis(c_i, D/2) ]    (D divisible by 4)
+                axis(pos, d) = [ sin(pos · ω_k), cos(pos · ω_k) ],  ω_k = 10000^(-2k/d)
+Class logits:   logits = Head( (1 / N) Σ_{i=0}^{N-1} Encoder(X₀)[:, i] )
+```
+
+### Shapes
+
+```math
+images:   (B, C, H, W)
+  → reshape:                  (B, C, H/p, p, W/p, p)
+  → permute(0, 2, 4, 1, 3, 5): (B, H/p, W/p, C, p, p)
+  → reshape:                  (B, N, C · p²)         patches in reading order (row slow, col fast)
+  → embed + pos:              (B, N, D)
+  → encoder (bidirectional):  (B, N, D)
+  → mean(dim=1) → head:       (B, D) → (B, classes)
+```
+
+Where people slip: a `reshape` straight to `(b, n, c * p * p)` has the right shape and the wrong pixels. It cuts horizontal strips, not squares. Nothing crashes.
 
 The data is Fashion-MNIST: 28 × 28 grey pictures of clothes, 10 classes.
 """,

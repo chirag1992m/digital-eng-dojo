@@ -2,13 +2,31 @@ META = dict(
     act=3, n=1, year=2024, title="Cache the latent", tag="Multi-head latent attention",
     minutes=15, concepts=["mla"], models="DeepSeek V3 and R1, Kimi K2, Mistral Large 3",
     brief="""
-GQA shrinks the cache by storing fewer heads. MLA stores **no heads at all**. It caches one small latent vector per token and rebuilds the keys and values of every head from it when they are needed.
+GQA shrinks the KV cache by storing fewer heads. **Multi-Head Latent Attention (MLA)** stores *no heads at all*: it compresses each token into one shared low-rank **latent** vector `c_t`, caches only `c_t`, and up-projects full-size keys and values for every head on demand.
 
-The trade: less memory, a little more arithmetic per step. The latent is also a low-rank bottleneck, so `W_UK @ W_DKV` can never have more than `latent_dim` independent directions.
+### Formula
 
-Two things to get right. Cache the latent **before** the up-projection, or you have saved nothing. And up-project the whole cached sequence, not only the new token.
+```math
+c_t = x_t W_DKV                         # compress to shared latent
+K   = heads(c W_UK),   V = heads(c W_UV) # rebuild full K, V for all heads
+Y   = Attn(Q, K, V) W_O
 
-At the end, write the one-line cache formula for DeepSeek V3. It caches a second, small key per token that carries RoPE, because a rotation cannot be squeezed through the shared latent.
+Cache per token (1 layer, fp16 = 2 B):
+  MHA:  2 · H · d_h · 2 B = 2 · d_out · 2 B
+  GQA:  2 · G · d_h · 2 B
+  MLA:  d_c · 2 B                       (no factor 2: K and V share c)
+  DeepSeek V3 (all L layers):  L · (d_c + d_rope) · 2 B
+```
+
+### Shapes
+
+- `x`: `(b, t_new, d_in)`, `queries`: `(b, num_heads, t_new, head_dim)`
+- `latent`: `(b, t_new, latent_dim)` → concatenated with `self.cache_c` along `dim=1` to `(b, total, latent_dim)`
+- `keys`, `values`: `(b, num_heads, total, head_dim)` rebuilt from the **entire** cached latent
+
+Two rules to get right: cache `latent` **before** up-projecting (or you save nothing), and up-project the full concatenated sequence, not just the new token.
+
+**Why DeepSeek V3 adds a separate RoPE key:** At inference, `q_t (c_s W_UK)ᵀ = (q_t W_UKᵀ) c_sᵀ` lets `W_UK` be absorbed into `W_Q` without materialising full keys. A position-dependent RoPE rotation `R_s` breaks that absorption because `R_s` does not commute with `W_UK`. So V3 caches a tiny decoupled key of `rope_dim` numbers per token just for position. Write `v3_cache_bytes` at the bottom.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/05_mla/gpt_with_kv_mla.py", symbol="class MultiHeadLatentAttention", note="The version this mission is adapted from."),
           dict(repo="LLMs-from-scratch", path="ch04/05_mla/memory_estimator_mla.py", symbol="def ", note="His estimator for comparing the MHA, GQA and MLA caches.")],

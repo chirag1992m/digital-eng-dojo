@@ -4,9 +4,37 @@ META = dict(
     brief="""
 A 3D scanner returns a list of points. Save the same object twice and the list may come in another order. A model that reads it like a text sees two different things.
 
-Build the tokens of a point cloud: normalise it, choose centres that cover the shape with **farthest point sampling**, collect the nearest points of each centre, and summarise each group with a function that ignores the order.
+Build the tokens of a point cloud: normalise it isotropically, choose centres that cover the shape with **farthest point sampling (FPS)**, collect the nearest points of each centre in local coordinates, and summarise each group with a symmetric function that ignores order.
 
-Where people slip: scaling each axis by itself. That looks tidy and turns a tall box into a cube.
+### Formula
+
+```math
+Isotropic normalisation (one scale factor R for all 3 axes):
+  c   = (1 / N) Σ_{i=0}^{N-1} p_i,     p'_i = p_i − c
+  R   = max_i ‖p'_i‖₂,                 p̂_i = p'_i / max(R, 10⁻⁶)
+
+Farthest Point Sampling — O(M · N) incremental recurrence (start c₀ = 0):
+  d_j^(t) = min( d_j^(t−1),  ‖p̂_j − p̂_{c_{t−1}}‖₂² )     for t = 1 .. M − 1
+  c_t     = argmax_j d_j^(t)
+
+Local k-NN grouping (relative coordinates):
+  N(c)    = topk_smallest( ‖p̂_j − p̂_c‖₂,  k )
+  g_{c,m} = p̂_{N(c)[m]} − p̂_c         (centre sits at local origin (0, 0, 0))
+
+Order-invariant group pooling (PointNet symmetric max):
+  t_c = max_{m=0..k-1} φ(g_{c,m})      (elementwise amax over the k points)
+```
+
+### Shapes
+
+```math
+center_and_scale(xyz):       (B, N, 3) → (B, N, 3)
+farthest_points(xyz, k):     (B, N, 3) → (B, k) long     (here k = number of centres to pick)
+group(xyz, centers, k):      xyz (B, N, 3), centers (B, C, 3) → (B, C, k, 3)  (here k = neighbours per centre)
+pool(features):              (B, C, k, D) → (B, C, D)
+```
+
+Where people slip: scaling each axis by itself. That looks tidy and turns a tall box into a cube. Also note the parameter name `k`: in `farthest_points(xyz, k)` it is the number of centres to sample, whereas in `group(xyz, centers, k)` it is the number of nearest neighbours per centre.
 
 The data is generated: 256 points from the surface of one of eight solids, with random proportions, size, place and heading. All stand upright.
 """,

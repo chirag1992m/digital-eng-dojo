@@ -2,11 +2,32 @@ META = dict(
     act=1, n=2, year=2017, title="Causal attention", tag="Multi-head attention",
     minutes=12, concepts=["mha"], models="GPT-2 XL, OLMo 2 7B",
     brief="""
-You know the formula. Write it once more without looking, because every later mission changes this class.
+Every later mission in this route modifies this exact attention class. Write it cleanly from scratch: project `Q, K, V`, split into heads, score, **mask the future**, scale, softmax, mix values, merge heads, and apply `out_proj`.
 
-`W_query`, `W_key` and `W_value` are given. Fill in `forward`: split into heads, score, **mask the future**, scale, softmax, mix, merge.
+### Formula
 
-The mask is where people slip. A mask that is off by one still trains, and the loss looks *better* than it should. The experiment shows how much better.
+```math
+Q = X W_Q,   K = X W_K,   V = X W_V
+
+Attn(Q, K, V) = softmax((Q Kᵀ + M) / √d_head) V
+MHA(X)        = Concat(head_1, ..., head_H) W_O
+
+where M[i, j] = -∞  if j > i  else  0   (causal mask)
+```
+
+If entries of `q` and `k` have unit variance, `Var(q · k) = d_head`. Dividing by `√d_head` (not `√d_out`) keeps pre-softmax variance near 1 so softmax does not saturate into a near-one-hot argmax.
+
+### Shapes & Mask Contract
+
+```math
+x:               (b, T, d_in)
+Q, K, V split:   (b, H, T, d_head)      where d_head = d_out // H
+scores, weights: (b, H, T, T)
+context:         (b, H, T, d_head)  →  .transpose(1, 2).reshape(b, T, d_out)
+output:          (b, T, d_out)
+```
+
+`self.mask` is registered as a float buffer with `1` **above** the diagonal (`j > i`). Slice and cast it via `self.mask[:T, :T].bool()` where **`True` means block** (`masked_fill(mask, -torch.inf)`). A mask off by one still trains—and its loss looks *better* than it should. The experiment shows why.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/ch03.py", symbol="class MultiHeadAttention(", note="Chapter 3. The class you are rewriting.")],
     reads=[dict(t="A Visual Guide to Attention Variants in Modern LLMs", u="https://magazine.sebastianraschka.com/p/visual-attention-variants"),

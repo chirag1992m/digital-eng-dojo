@@ -22,7 +22,25 @@ There are three bugs in `CachedRopeAttention`. All of them live on the cached pa
 
 **2. Chunks see their own future.** The mask was only built when the cache was empty. One token at a time needs no mask, so the bug sleeps until someone feeds several tokens onto a cache: the second turn of a chat, or a speculative draft.
 
-**3. `reset_cache` forgot the position counter.** The second conversation starts where the first one ended, so its prompt goes in without a mask. That is the third curve, wrong from the first token. Seeing the future does not even help here: the model was trained without it, and does not know what to do with it.
+**3. `reset_cache` forgot the position counter.** The second conversation starts where the first one ended (`start != 0`), so its prompt goes in without a mask. That is the third curve, wrong from the first token. Note that shifting RoPE positions uniformly would be shift-invariant on its own; what breaks the second chat is `start != 0` bypassing the mask!
+
+### Cached-RoPE Invariants
+
+```math
+1. Cache post-RoPE keys:
+   k_cache[m] = R_m k_m   (rotated once at its true position m, never rotated again)
+   New tokens at [start .. start + t - 1] MUST call apply_rope(..., offset=start)
+   so (R_m q_m)ᵀ (R_n k_n) = q_mᵀ R_{n - m} k_n holds across prefill & decode.
+
+2. Universal chunked causal mask (True = block, masked_fill(-inf)):
+   q_pos = arange(start, start + t)       shape (t,)
+   k_pos = arange(T_total)                shape (T_total,)
+   mask  = q_pos[:, None] < k_pos[None, :]
+   Handles prefill (start=0), 1-token decode, and multi-token chunks with one line.
+
+3. Complete state reset:
+   reset_cache() must reset cache_k, cache_v, AND self.pos = 0.
+```
 
 One test catches all three: random weights, random input, full pass against chunks of any size, twice in a row. It takes a second and needs no trained model.
 """)

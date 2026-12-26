@@ -4,11 +4,31 @@ META = dict(
     brief="""
 A 3.2M-parameter teacher, a 0.43M student, and only 30,000 characters of text to transfer on. What should the student learn from?
 
-- **Hard labels**: the character that was written. That is ordinary training, and also what "distillation" means when you only have another model's outputs.
-- **Forward KL**: the teacher's whole distribution at each position. It needs the logits, but one character of text now carries a full row of probabilities.
-- **On-policy, reverse KL**: the *student* writes, the teacher grades every token of it.
+- **Hard labels**: the character that was written (standard cross-entropy).
+- **Forward KL**: the teacher's whole softened distribution at each position (mode-covering).
+- **On-policy, reverse KL**: the *student* writes, and the teacher grades every token of it (mode-seeking).
 
-Write the three losses. The two KLs differ by who supplies the weights, and they behave very differently. Mind the reduction: mean over tokens, sum over the vocabulary.
+### Formula
+
+```math
+1. Hard-label cross-entropy (mean over all b · t tokens):
+   L_hard = − (1 / (b · t)) Σ_{b,t} log p_S(y_{b,t})
+
+2. Forward KL  τ² · KL(p_T^(τ) || p_S^(τ))   [mode-covering]:
+   p_T^(τ) = softmax(stopgrad(z_T) / τ),    p_S^(τ) = softmax(z_S / τ)
+   L_fwd   = τ² · mean_{b,t} [ Σ_v p_T^(τ)(v) · (log p_T^(τ)(v) − log p_S^(τ)(v)) ]
+
+3. Reverse KL  KL(p_S || p_T)  at τ = 1       [mode-seeking]:
+   L_rev   = mean_{b,t} [ Σ_v p_S(v) · (log p_S(v) − log p_T(v)) ]    (stopgrad on z_T)
+```
+
+Why multiply Forward KL by `τ²`? Dividing logits by `τ` shrinks `∂L/∂z_S = (p_S^(τ) − p_T^(τ)) / τ` by roughly `1 / τ²` (`p^(τ)` differences also scale as `1 / τ`), so `τ²` restores the gradient scale across temperatures.
+
+### Shapes & Traps
+
+- `student_logits`, `teacher_logits`: `(b, t, vocab)`; `targets`: `(b, t)` → all three functions return a scalar tensor.
+- **Watch out for `batchmean`:** `F.kl_div(..., reduction="batchmean")` divides by dimension 0 (`b`) only—on a 3D `(b, t, vocab)` tensor it is off by a factor of `t`! Sum over vocabulary (`dim=-1`), then take `.mean()` over all `b · t` tokens: `(p * (log_p - log_q)).sum(-1).mean()`.
+- **Detach the teacher in BOTH KLs:** call `teacher_logits.detach()` in **both** `forward_kl` and `reverse_kl`, while keeping gradients flowing into `student_logits`.
 """,
     refs=[dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch08.py", symbol="def compute_example_loss(", note="Chapter 8 distils with hard labels from DeepSeek-R1 outputs, prompt masked. The two KL losses here go beyond the book.")],
     reads=[dict(t="Distilling the Knowledge in a Neural Network (Hinton et al.)", u="https://arxiv.org/abs/1503.02531"),

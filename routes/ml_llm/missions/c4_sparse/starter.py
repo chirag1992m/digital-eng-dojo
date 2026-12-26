@@ -12,19 +12,23 @@ class LightningIndexer(nn.Module):
         self.W_w = nn.Linear(d_in, index_heads, bias=False)  # weight of each index head, per query token
 
     def forward(self, x):
-        """Score of every past token s for every query token t: (b, t, s). No causal mask here."""
+        """Score of every past token s for every query token t: (b, t, s). No causal mask here.
+        Formula: sum_h (W_w(x)[b,t,h] / sqrt(index_heads)) * ReLU(q[b,t,h] . k[b,s] / sqrt(index_dim))."""
         b, t, _ = x.shape
         q = self.W_q(x).view(b, t, self.index_heads, self.index_dim)
-        k = self.W_k(x)
-        # TODO 1: relu of the scaled dot products per index head, then the sum weighted by self.W_w(x)
+        k = self.W_k(x)  # (b, t, index_dim), shared across all index heads
+        # TODO 1: raw = ReLU((q . k) / sqrt(index_dim)) -> (b, t, index_heads, t),
+        #         then weighted sum over index_heads using self.W_w(x) / sqrt(index_heads) -> (b, t, t)
         raise NotImplementedError
 
 
 def topk_mask(scores, k):
-    """scores: (b, t, s) with t == s. True where token t may attend: the k best-scored tokens that are not in the future."""
+    """scores: (b, t, s) with t == s.
+    Returns boolean mask (b, t, s), True = attend: top min(k, t) causal keys per query."""
     t = scores.shape[-1]
     causal = torch.ones(t, t, dtype=torch.bool, device=scores.device).tril()
-    # TODO 2: boolean mask with the k best past tokens per row. Watch the rows with fewer than k candidates.
+    # TODO 2: mask ~causal to -inf, take topk(min(k, t), dim=-1).indices, scatter True into bool mask,
+    #         and intersect (& causal) so early rows (t < k - 1) never pick future -inf ties.
     raise NotImplementedError
 
 
@@ -58,6 +62,9 @@ class SparseAttention(nn.Module):
 
     @staticmethod
     def index_loss(index_scores, weights, allowed):
-        """KL(target || softmax(index_scores)) per token, averaged. target = attention averaged over heads, detached."""
-        # TODO 3
+        """KL(target || softmax(index_scores)) averaged over (b, t).
+        Shapes: index_scores (b, t, s), weights (b, num_heads, t, s), allowed (b, t, s).
+        Use target = weights.mean(1).detach(), mask ~allowed with -1e9 before log_softmax(-1),
+        and target.clamp_min(1e-9).log() to avoid 0 * (-inf) = NaN."""
+        # TODO 3: return (target * (logp - logq)).sum(-1).mean()
         raise NotImplementedError

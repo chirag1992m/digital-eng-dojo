@@ -2,13 +2,34 @@ META = dict(
     act=3, n=2, year=2024, title="Route the tokens", tag="Mixture of experts",
     minutes=20, concepts=["moe"], models="DeepSeek V3, Qwen3 235B-A22B, gpt-oss, Llama 4",
     brief="""
-Replace the feed-forward layer with several smaller ones and send each token to its `top_k` favourites. Parameters grow with the number of experts. Compute per token grows only with `top_k`.
+Replace one dense feed-forward layer with `N` smaller SwiGLU experts and route each token to its `top_k` favourites. Stored parameters grow with `N`, while active compute per token grows only with `top_k`.
 
-Write three parts: the router (top-k first, **then** softmax over the winners), the dispatch loop, and a load-balancing loss.
+### Formula
 
-The balancing loss is needed because routing feeds on itself. An expert that is slightly better early gets more tokens, trains more, and gets better still. Use the Switch Transformer form: `N * sum(load_i * importance_i)`, where `load` is the share of token slots each expert received and `importance` is its mean router probability.
+```math
+Routing (top-k FIRST, then softmax over the k winners only):
+  scores        = x_flat W_gate                  # (M, N),  M = b · t
+  topk_scores, topk_idx = topk(scores, k, dim=-1)# (M, k)
+  topk_probs    = softmax(topk_scores, dim=-1)   # (M, k), rows sum to 1
+  y_m           = Σ_{s=1..k} topk_probs[m, s] · Expert_{topk_idx[m, s]}(x_m)
 
-Trap: `load` is a count, so it has no gradient. If `importance` has none either, the loss prints a number and changes nothing.
+Switch load-balancing loss (uses FULL softmax over all N experts):
+  f_i  = (slots assigned to expert i) / (M · k)  # load, Σ f_i = 1, f_i ≤ 1/k
+  P_i  = (1 / M) Σ_m softmax(scores_m)_i         # importance (ALL N experts!)
+  L_aux = N · Σ_{i=1..N} f_i · P_i               # = 1 when uniform, > 1 when skewed
+```
+
+Notice the two different softmaxes:
+- **Routing (`topk_probs`)** takes `softmax` over the `top_k` winners *only*, so every token's weights sum to 1 (with `top_k=1`, the winning weight is `1.0`).
+- **Importance (`P_i`)** takes `softmax` over *all* `N` experts (in `float32`, **not detached**), so gradients push down overloaded experts and lift unused ones.
+
+Note also the `1/k` load cap: because each token picks `k` *distinct* experts, even an expert chosen by every token holds at most `1/k` of all token-slots (`50%` for top-2).
+
+### Shapes
+
+- `x_flat`, `out`: `(M, dim)` where `M = b * t`
+- Inside the expert loop `for e in range(num_experts)`: `rows, slots = (topk_idx == e).nonzero(as_tuple=True)` gives two 1-D index tensors of shape `(n_e,)`. Gather `h = x_flat[rows]` of shape `(n_e, dim)`, run expert `e`, multiply by `topk_probs[rows, slots, None]`, and accumulate into `out` with `out.index_add_(0, rows, ...)` (never overwrite with `=`, since every row receives `top_k` contributions).
+- `self.load`: `(num_experts,)` detached; `self.aux_loss`: scalar tensor with `requires_grad=True`.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/07_moe/gpt_with_kv_moe.py", symbol="class MoEFeedForward", note="Top-k routing with a dispatch loop over the experts in use. It has no balancing loss; that part is added here."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class MoEFeedForward", note="The same layer inside his Qwen3 implementation.")],

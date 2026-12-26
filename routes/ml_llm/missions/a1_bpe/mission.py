@@ -4,9 +4,28 @@ META = dict(
     brief="""
 GPT-2, Llama 3 and Qwen3 all start with the same loop: count neighbouring pairs, merge the most frequent one, repeat.
 
-Write it on raw bytes. Training is the easy half. The trap is `encode`: when several merges are possible, the one **learned first** must win. Scanning left to right and taking any known pair also produces valid tokens, but not the ones the model was trained on.
+Write it on raw UTF-8 bytes. Training is the easy half. The trap is `encode`: when several merges are possible, the one **learned first** (lowest merge rank) must win. Scanning left to right and taking any known pair also produces valid tokens, but not the ones the model was trained on.
 
-Then compare tokenizers fairly. Cross-entropy per token cannot do it, because the tokens are not the same size.
+### Rules
+
+```math
+Raw bytes:  ids = list(text.encode("utf-8"))      # IDs 0..255; merges get 256, 257, ...
+Train step: pair* = argmax count(a, b)            # ties: first seen; stop if len(ids) < 2
+Merge:      left-to-right, non-overlapping        # [1, 1, 1] with (1, 1) → [new_id, 1]
+Encode:     pair* = argmin_{p ∈ adj(ids)} merges[p]   # earliest-learned rank wins
+```
+
+### Comparing Tokenizers (Bits per Byte)
+
+Cross-entropy per token cannot compare tokenizers, because larger vocabularies pack more bytes into each token. Normalise to **bits per byte (BPB)**:
+
+```math
+BPB = L_token / (ln(2) · bytes_per_token)
+
+Example (same true compression quality):
+  Byte-level (1.0 B/tok, L = 1.56 nats) → 1.56 / (0.693 · 1.0) = 2.25 BPB
+  1K BPE     (2.5 B/tok, L = 3.90 nats) → 3.90 / (0.693 · 2.5) = 2.25 BPB
+```
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch02/05_bpe-from-scratch/bpe-from-scratch-simple.ipynb", symbol="class BPETokenizerSimple", note="A readable version. It merges any known pair from left to right. Your encode follows merge order, as GPT-2 does."),
           dict(repo="LLMs-from-scratch", path="ch02/05_bpe-from-scratch/bpe-from-scratch.ipynb", symbol="class BPETokenizerSimple", note="The full version. It can load the original GPT-2 merges.")],

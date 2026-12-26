@@ -4,11 +4,34 @@ META = dict(
     brief="""
 Everyone gets the same 40 seconds on your GPU and the same 22 MB of children's stories (TinyStories). Lowest validation loss wins.
 
-Two limits make it a design problem: **2,000,000 parameters**, active or not, and **1024 bytes of KV cache per token**. Full attention with 4 layers of width 192 already needs 3072 bytes, so the cache has to be earned with GQA, MLA, windows or a linear layer.
-
 The clock counts seconds, not steps. A layer that learns more per step but runs at half the speed has to prove it.
 
-Write `build`, `optimizers` and `lr_scale`. The rivals are built from the parts that you wrote, where your tests passed.
+### Formula & Limits
+
+```math
+Dataset & hard limits:
+  VOCAB = 96 ASCII chars,   CTX = 128 tokens,   SECONDS = 40 s
+  MAX_PARAMS = 2,000,000    (all parameters, active or inactive)
+  MAX_CACHE  = 1,024 B/tok  (at CTX = 128, counted in bf16 = 2 B/value)
+
+KV-cache bytes per token (bf16 = 2 B per element):
+  MHA / GQA / MQA  :  L × 2 × n_kv × d_h × 2 B     (e.g. 4L MHA 8×24 → 3,072 B; 5L MQA 1×32 → 640 B)
+  MLA (latent d_c) :  L × d_c × 2 B                 (e.g. 4L × 64 × 2 B = 512 B)
+  Sliding window W :  (min(W − 1, CTX) / CTX) × (2 × n_kv × d_h × 2 B)   per windowed layer
+  Recurrent state  :  (state_numel × 2 B) / CTX     per recurrent layer
+
+How cache_bytes(model, vocab) discovers your cache:
+  Compares plain torch.Tensor attributes in vars(module) across model.named_modules()
+  before vs after one cached pass of length CTX = 128, then computes 2 × Σ Δnumel / 128.
+```
+
+### Required Contracts
+
+- `build(vocab, parts)` → `nn.Module` supporting `model(idx)`, `model(idx, use_cache=True)`, `reset_cache()`, and `aux()`. Store KV/recurrent caches in **plain tensor attributes** (e.g. `self.cache_k`, NOT registered buffers or parameters) and clear them in `reset_cache()`. Must be strictly causal and match uncached logits within `1e-3`.
+- `optimizers(model, parts)` → list of optimizers owning **every parameter of `model` exactly once** (no missing or duplicated tensors).
+- `lr_scale(t)` → multiplier for elapsed wall-clock share `t ∈ [0, 1]`. Must be finite, `≥ 0`, and decay so `lr_scale(1.0) < 0.5 * max(lr_scale)` (e.g., short linear warmup followed by cosine decay).
+
+The rivals are built from the parts that you wrote, where your tests passed.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/llama3.py", symbol="class GroupedQueryAttention(", note="GQA and RoPE in one layer, the combination most entries start from."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class GroupedQueryAttention(", note="The same with QK-Norm.")],

@@ -31,12 +31,16 @@ class SlidingWindowAttention(nn.Module):
             if self.cache_k is not None:
                 k = torch.cat([self.cache_k, k], dim=2)
                 v = torch.cat([self.cache_v, v], dim=2)
-            # The next token sees itself plus window-1 older ones, so nothing older is ever needed again
-            # TODO 1: store only what a later token can still see (everything, if window is None)
+            # The next token brings itself plus at most (window - 1) older tokens.
+            # TODO 1: store only the last `keep` entries in self.cache_k, self.cache_v
+            #         (keep = k.shape[2] if window is None else window - 1; note window=1 -> keep=0).
+            #         Do NOT trim k, v before running attention for the current step!
             self.cache_k, self.cache_v = k, v
 
         total = k.shape[2]
-        # TODO 2: boolean mask (num_tokens, total), True = may attend. The queries are the last num_tokens positions.
+        # TODO 2: boolean SDPA mask of shape (num_tokens, total), True = attend, False = block.
+        #         Compute relative distances dist = q_pos - k_pos where q_pos = [total - num_tokens .. total - 1]
+        #         and k_pos = [0 .. total - 1]. Allow dist >= 0 (and dist < self.window when window is not None).
         mask = torch.ones(num_tokens, total, dtype=torch.bool, device=x.device)
 
         context = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
@@ -44,6 +48,7 @@ class SlidingWindowAttention(nn.Module):
 
 
 def is_global(layer_idx, local_per_global):
-    """Gemma-style mix: `local_per_global` window layers, then one global layer, repeated."""
+    """0-based Gemma-style mix: `local_per_global` window layers, then one global layer, repeated.
+    Returns True iff (layer_idx + 1) % (local_per_global + 1) == 0 (e.g. r=5 -> layers 5, 11, ...; r=0 -> all True)."""
     # TODO 3
     raise NotImplementedError

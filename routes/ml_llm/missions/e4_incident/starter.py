@@ -4,14 +4,15 @@ from lab.cached import rollback
 
 
 def residual(p, q):
-    """Normalised positive part of p - q."""
+    """Normalised positive part of p - q. p, q: (vocab,) -> (vocab,)."""
     r = (p - q).clamp_min(0)
     total = r.sum()
     return r / total if total > 0 else p
 
 
 def verify(draft_tokens, draft_probs, target_probs, generator=None):
-    """Accept a prefix of draft_tokens, then sample one correction or bonus token."""
+    """Accept a prefix of draft_tokens, then sample one correction or bonus token.
+    draft_tokens: list[int] of length k; draft_probs: (k, vocab); target_probs: (k + 1, vocab)."""
     k = len(draft_tokens)
     u = torch.rand(k, generator=generator)
     for i, t in enumerate(draft_tokens):
@@ -24,6 +25,7 @@ def verify(draft_tokens, draft_probs, target_probs, generator=None):
 @torch.inference_mode()
 def speculative_generate(target, draft, start, n, temp, k, gen, cpu, on_round=None):
     """Generate at least `n` tokens into `target` and `draft` using KV caches.
+    start: (1, P) int token tensor; returns seq: list[int].
     Optional `on_round(seq, accepted, drafted)` is called after each round."""
     dev, seq = start.device, start[0].tolist()
     target.reset_cache()

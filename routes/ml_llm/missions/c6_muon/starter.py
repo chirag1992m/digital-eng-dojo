@@ -2,13 +2,15 @@ import torch
 
 
 def newton_schulz(G, steps=5):
-    """Push every singular value of G towards 1 with matrix products only (no SVD)."""
+    """Push every singular value of 2-D matrix G toward 1 via U p(Sigma) V^T without SVD.
+    Normalises by Frobenius norm (||X||_F + 1e-7 >= sigma_max), then iterates:
+      A = X @ X.T;  X = a * X + (b * A + c * A @ A) @ X."""
     a, b, c = 3.4445, -4.7750, 2.0315
     X = G.float()
     transposed = X.shape[0] > X.shape[1]
     if transposed:
         X = X.T
-    # TODO 1: normalise, then iterate `steps` times
+    # TODO 1: X = X / (X.norm() + 1e-7), then iterate `steps` times with A = X @ X.T
 
     if transposed:
         X = X.T
@@ -30,14 +32,19 @@ class Muon(torch.optim.Optimizer):
                 if "momentum_buffer" not in state:
                     state["momentum_buffer"] = torch.zeros_like(p.grad)
                 buf = state["momentum_buffer"]
-                # TODO 2: update the momentum buffer, Nesterov, newton_schulz, weight decay, then the step
+                # TODO 2:
+                # 1. Nesterov EMA: buf.lerp_(p.grad, 1 - mu), then update = p.grad.lerp(buf, mu)
+                # 2. Orthogonalise: update = newton_schulz(update, group["ns_steps"])
+                # 3. Decoupled weight decay: p.mul_(1 - lr * group["weight_decay"])
+                # 4. Aspect-ratio scaled step: p.add_(update, alpha=-lr * max(1, rows / cols) ** 0.5)
                 raise NotImplementedError
 
 
 def split_params(model):
-    """Muon gets the hidden weight matrices. Embeddings, the output head, biases and norms go to AdamW."""
+    """Muon gets hidden 2-D weight matrices (ndim == 2 and neither 'emb' nor 'head' in name).
+    Embeddings, the output head, norms, and 1-D biases go to AdamW."""
     muon, adamw = [], []
     for name, p in model.named_parameters():
-        hidden = False  # TODO 3
+        hidden = False  # TODO 3: p.ndim == 2 and "emb" not in name and "head" not in name
         (muon if hidden else adamw).append(p)
     return muon, adamw

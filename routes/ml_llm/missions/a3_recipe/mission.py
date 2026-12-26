@@ -2,9 +2,32 @@ META = dict(
     act=1, n=3, year=2020, title="The boring parts", tag="Learning-rate schedule, clipping, weight decay",
     minutes=12, concepts=["schedule"], models="Every model in the gallery",
     brief="""
-Three small functions sit in every training script, and few people can write them without looking: warmup with cosine decay, clipping by **global** norm, and weight decay that skips biases and norms.
+Three small functions sit in every training script, and few people can write them without looking: linear warmup with cosine decay, **global** L2 gradient clipping, and decoupled weight decay that skips biases and norm scales.
 
-Each has one classic mistake. The cosine must measure progress from the end of warmup. Clipping must use one scale for all tensors, or it changes the direction of the update. A norm scale should not be pulled towards zero.
+### Formulas
+
+```math
+1. Warmup + cosine LR  (t = step, T_w = warmup_steps, T = total_steps):
+   η(t) = η_0 + (η_peak - η_0) · (t / T_w)                     if t < T_w
+   η(t) = η_min + (η_peak - η_min) · ½(1 + cos(π · p))         if t ≥ T_w
+          where p = (t - T_w) / (T - T_w)
+
+2. Global L2 gradient clipping:
+   ‖g‖₂  = √( Σ_p Σ_i g_{p,i}² )
+   scale = max_norm / (‖g‖₂ + 1e-6)
+   if scale < 1:  g ← scale · g        (for every parameter gradient g)
+
+3. Decoupled weight decay (AdamW):
+   θ ← (1 - η λ) θ - η · update(g)
+   λ = weight_decay   for p.dim() >= 2  (2-D+ weight matrices)
+   λ = 0.0            for p.dim() <  2  (1-D biases and norm scales)
+```
+
+### Edge Cases & Traps
+
+- Measure cosine `progress` from `warmup_steps`, not from step 0 (when `warmup_steps == 0`, skip warmup straight into cosine; if `step > total_steps`, clamp `progress` to `1.0`).
+- Clipping must compute **one** global norm across all gradients and multiply every tensor by the **same** factor, returning the pre-clipping norm (leaving gradients untouched when `‖g‖₂ ≤ max_norm`).
+- A norm scale sits near `1.0`; decaying it toward `0` shrinks layer outputs.
 
 We then sweep the learning rate twice, once with a constant rate and once with your recipe.
 """,

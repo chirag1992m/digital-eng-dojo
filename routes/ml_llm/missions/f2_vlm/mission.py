@@ -4,9 +4,33 @@ META = dict(
     brief="""
 You have a language model that answers questions about a small board, as long as the board is **written in words**: `red disc`, `blue ring`. You have a vision encoder that recognises things in pictures. The two were trained apart and both are frozen.
 
-Connect them. Write the **projector**, put its output where the text has `<image>` placeholders, and build targets that score only the answer.
+Connect them. Write the **projector**, splice its output where the text has `<image>` placeholders, and build targets that score only the answer. Even though the language model weights are frozen (`requires_grad=False`), autograd still propagates `∂L/∂H` back through the frozen layers to update the projector.
 
-Where people slip: `out[hole] = vectors` fills the holes across the whole batch. If one row has a placeholder too few and another one too many, the total fits and part of one picture lands in the other text. Check every row.
+### Formula
+
+```math
+Projector (2-layer MLP):  V = W₂ · GELU(W₁ F + b₁) + b₂     (hidden dim = text_dim)
+Multimodal merge:         H[i, t] = V[i, k]                 if ids[i, t] == image_token (k-th hole in row i)
+                                  = E_tok[ids[i, t]]        otherwise
+Answer-only targets:      targets[i, j] = ids[i, j + 1]     if j ≥ answer_start − 1
+                                        = ignore_index      if j < answer_start − 1
+Gradient path:            ∂L/∂θ_proj = (∂L/∂H) · (∂H/∂θ_proj)   (flows through frozen LM!)
+```
+
+### Shapes
+
+```math
+Projector(vision_dim, text_dim):
+  features (B, N, vision_dim) → Linear(vision_dim, text_dim) → GELU → Linear(text_dim, text_dim) → (B, N, text_dim)
+merge(word_vectors, image_vectors, ids, image_token):
+  word_vectors (B, T, D), image_vectors (B, N, D), ids (B, T) → out (B, T, D)
+answer_targets(ids, answer_start, ignore_index=-100):
+  ids (B, T) → targets (B, T − 1)
+```
+
+Where people slip:
+- `out[hole] = image_vectors.reshape(-1, D).to(out.dtype)` consumes image vectors as one flat stream across the whole batch. If row 0 has `N − 1` placeholders and row 1 has `N + 1`, the total still equals `2N` and row 0's last patch silently slides into row 1. Assert the placeholder count **per row**, cast with `.to(out.dtype)` for mixed precision, and `.clone()` `word_vectors` so you never mutate inputs in place.
+- Logit index `j` predicts `ids[:, j + 1]`, so the first answer token `ids[:, answer_start]` sits at target index `answer_start - 1`. Clone `ids[:, 1:]` before masking.
 
 The pictures are generated: a 4 × 4 board with two coloured shapes, plus noise.
 """,

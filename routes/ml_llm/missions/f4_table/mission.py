@@ -2,11 +2,41 @@ META = dict(
     act=6, n=4, year=2022, title="Learn the table while reading it", tag="Tabular in-context learning",
     minutes=20, concepts=[], models="TabPFN, TabICL",
     brief="""
-Tables were the domain of gradient-boosted trees, not of neural networks. TabPFN took an idea from language models: do not train on the table at all. Put the labelled rows **into the context** and let a pretrained transformer fill in the missing labels.
+Tables were the domain of gradient-boosted trees, not of neural networks. TabPFN (a Prior-Data Fitted Network) took an idea from language models: do not train on the new table at all. Put the labelled rows `D_train` **into the context**, and a single forward pass approximates the Bayesian posterior predictive `p(y_test | x_test, D_train)`.
 
-It gets this ability from millions of rows of invented tables, each with its own hidden rule. You write the model: scaling, mask and labels. The experiment invents the tables.
+It learns this ability offline on millions of rows of invented tables, each drawn from a random hidden rule. You write the model: training-only column scaling, block attention mask, and masked row embeddings. The experiment invents the tables.
 
-Where people slip: leaks. The test labels are in `y`, and the test rows are in the mean of `x`. If either reaches the model, training looks brilliant and the result is worthless.
+### Formula
+
+```math
+Training-only standardisation (column j, fit on rows 0 .. n_train − 1 only):
+  μ_j = mean(x[:, :n_train, j])
+  σ_j = std(x[:, :n_train, j], unbiased=True) + 10⁻⁶
+  z[:, :, j] = clip( (x[:, :, j] − μ_j) / σ_j,  −5,  +5 )
+
+Row token representation (no positional encodings → row-order invariant):
+  known[:, :n_train] = y[:, :n_train]
+  known[:, n_train:] = classes          ("unknown" label id)
+  h_i = Linear(z_i) + Embed(known_i)
+
+2×2 block attention mask M ∈ {0, 1}^(R × R)   (True = may attend):
+  M = [  1_(n_tr × n_tr)    0_(n_tr × n_te)  ]
+      [  1_(n_te × n_tr)    I_(n_te × n_te)  ]
+  (every row reads all training rows; each test row reads itself, never another test row)
+
+In-context posterior predictive:
+  logits_test = Head( Encoder(h, M)[:, n_train:] )   ≈ log p(y_test | x_test, D_train)
+```
+
+### Shapes
+
+```math
+scale_columns(x, n_train):       x (B, R, F) → (B, R, F)
+table_mask(n_train, n_rows):     → (R, R) bool    (True = may attend)
+TableModel.forward(x, y, n_tr):  x (B, R, F), y (B, R) → logits (B, R − n_tr, classes)
+```
+
+Where people slip: leaks. The test labels sit in `y`, and the test rows sit in `x`. If test labels reach `self.label`, or test rows enter the column mean/std or attend to each other, offline scores look brilliant and production fails.
 """,
     refs=[],
     reads=[dict(t="Code: nanoTabPFN, small enough to read", u="https://github.com/automl/nanoTabPFN"),

@@ -2,9 +2,44 @@ META = dict(
     act=6, n=3, year=2023, title="Ninety-six hours ahead", tag="Time-series forecasting",
     minutes=20, concepts=[], models="PatchTST, TimesFM, Chronos, Moirai",
     brief="""
-A sensor has no vocabulary. Its values drift, and the next sensor uses another unit. Modern forecasters handle this with three simple steps: scale **every window by itself**, cut it into **patches**, and predict **quantiles** instead of one number.
+A sensor has no vocabulary. Its values drift, and the next sensor uses another unit. Modern forecasters handle this with three simple steps: scale **every window by itself** (RevIN), cut it into **right-aligned patches**, and predict **quantiles** instead of one number.
 
 Implement the scaling and its inverse, the patches, and the pinball loss.
+
+### Formula
+
+```math
+RevIN normalize (per window i):
+  μ_i = (1 / T) Σ_{t=0}^{T-1} x_{i,t}
+  σ_i = √( (1 / T) Σ_{t=0}^{T-1} (x_{i,t} − μ_i)² ) + ε     (unbiased=False; ε added outside √)
+  z_{i,t} = (x_{i,t} − μ_i) / σ_i
+
+RevIN denormalize:
+  ŷ = y · σ + μ                  (if y is 3-D (B, H, Q), unsqueeze μ, σ to (B, 1, 1))
+
+Right-aligned patching (length L, stride S):
+  n     = ⌊(T − L) / S⌋ + 1
+  start = T − (L + (n − 1) · S)  (drop oldest leftover steps 0 .. start − 1)
+  patch_k = x[:, start + k·S : start + k·S + L]
+
+Pinball (quantile) loss for quantile q ∈ (0, 1):
+  miss = target[..., None] − pred         (broadcast: (B, H, 1) − (B, H, Q) → (B, H, Q))
+  ρ_q(miss) = max( q · miss,  (q − 1) · miss )
+            = { q · |miss|       if target ≥ pred  (too low)
+              { (1 − q) · |miss| if target < pred  (too high)
+  loss = mean of ρ_q(miss) over (B, H, Q)
+```
+
+Why pinball loss finds the `q`-th quantile: setting the derivative of `E[ρ_q(Y − ŷ)]` to zero gives `−q · P(Y > ŷ) + (1 − q) · P(Y < ŷ) = 0`, which simplifies to `P(Y ≤ ŷ) = q`.
+
+### Shapes
+
+```math
+normalize(x, eps=1e-5):             x (B, T) → z (B, T), mean (B, 1), std (B, 1)
+denormalize(y, mean, std):          y (B, H) or (B, H, Q), mean/std (B, 1) → same shape as y
+make_patches(x, length, stride):    x (B, T) → (B, n, length)
+quantile_loss(pred, target, q):     pred (B, H, Q), target (B, H), quantiles (Q,) → scalar
+```
 
 Where people slip: 336 hours cut into patches of 50 leave 36 hours over. Drop them at the wrong end and the model never sees the last day and a half, which matters most.
 

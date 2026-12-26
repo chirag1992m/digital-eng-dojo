@@ -4,7 +4,26 @@ META = dict(
     brief="""
 You can buy accuracy at inference: sample several answers and take the majority. It only works if the samples differ, so temperature stops being a style setting and becomes a dial you tune.
 
-Write the three pieces: temperature, top-p, and the vote. In top-p, the off-by-one is about the token that **crosses** the threshold.
+### Formula
+
+```math
+1. Temperature scaling:
+   p_i = softmax(z / T)_i = exp(z_i / T) / Σ_j exp(z_j / T)
+
+2. Top-p (nucleus) filtering on descending sorted probabilities p_(0) ≥ p_(1) ≥ …:
+   before_k = (Σ_{j=0..k} p_(j)) − p_(k) = Σ_{j < k} p_(j)    (exclusive prefix mass)
+   keep_k   = (k == 0)  or  (before_k < top_p)                (includes crossing token)
+   p̃_i      = (p_i · 1[i ∈ keep]) / Σ_{j ∈ keep} p_j         (scattered back to vocab order)
+
+3. Sequence-level majority vote over parsed answers A = [a ∈ answers : a is not None]:
+   â = argmax_{v ∈ A} count(v, A)                             (ties → earliest seen; None if A empty)
+```
+
+### Shapes & Edge Cases
+
+- `scale_logits(logits, temperature)`: `(b, vocab)` → `(b, vocab)`.
+- `top_p_filter(probas, top_p)`: `(b, vocab)` → `(b, vocab)` with rows summing to `1`. Always set `keep[:, 0] = True` so `top_p = 0.0` keeps the top token instead of dividing `0 / 0`; `scatter(1, sorted_idx, kept)` restores original vocabulary indices.
+- `majority_vote(answers)`: list of `int | None` → `int | None`. Drop `None`s before counting; `Counter.most_common(1)` preserves first-seen order on ties.
 
 The experiment samples the adding model from "Pay for answers" (before RL) 32 times per problem at five temperatures. The checker only parses the last number of each answer.
 """,

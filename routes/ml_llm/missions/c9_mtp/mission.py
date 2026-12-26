@@ -2,13 +2,46 @@ META = dict(
     act=3, n=8, year=2025, title="Look two tokens ahead", tag="Multi-token prediction",
     minutes=20, concepts=["mtp"], models="DeepSeek V3/R1, GLM-4.5/4.7, Qwen3-Next, MiniMax M2, MiMo-V2-Flash",
     brief="""
-Ordinary language models train on one next-token loss at a time: position `t` only has to predict token `t + 1`. **Multi-Token Prediction (MTP)** adds lightweight heads that also predict `t + 2` (and `t + 3`), sharing the embedding table and output head.
+Ordinary next-token training gives every position a single target: `h_t` predicts `x_{t+1}`. **Multi-Token Prediction (MTP)** adds lightweight chained heads that also predict `x_{t+2}` (and `x_{t+3}`) while sharing `tok_emb` and `out_head` with the main backbone.
 
-DeepSeek V3 chains the heads causally: each MTP module takes the previous hidden state `h` and the embedding of the *next* token, normalises both, projects their concatenation back to `dim`, and runs one small transformer block.
+That buys denser training gradients *and* a **built-in speculative drafter** at inference with zero separate draft model.
 
-That buys two things at once: denser training gradients that encourage representations to plan ahead, and a **built-in speculative drafter** at inference with zero separate draft model.
+### Formula
 
-Write `MTPModule`, `mtp_loss`, and one `mtp_step` of lossless greedy drafting.
+```math
+1. Chained MTP recursion (depth k = 1, ..., D):
+   h^(0)      = backbone(x_{0..T-1})                                    # (b, T, d)
+   h^(k)      = Block_k( W_proj [ LN_h(h^(k-1)_{:-1}) ; LN_e(Emb(x_{k..T-1})) ] )
+   logits^(k) = out_head( final_norm( h^(k) ) )                         # (b, T−k, V)
+
+2. Training loss (returns L_main directly if mtp_logits is empty or λ = 0):
+   L_total = CE(logits^(0), targets) + (λ / D) · Σ_{k=1..D} CE(logits^(k), targets[:, k:])
+```
+
+### Target Alignment Table
+
+```math
+pos j | input x_j | targets[:, j] | main (k=0) | MTP 1 (k=1) | MTP 2 (k=2)
+------+-----------+---------------+------------+-------------+------------
+  0   |   x_0     |     x_1       |    x_1     |     x_2     |     x_3
+  1   |   x_1     |     x_2       |    x_2     |     x_3     |     x_4
+  j   |   x_j     |   x_{j+1}     |  x_{j+1}   |   x_{j+2}   |   x_{j+3}
+```
+
+### Speculative Decode Trace (`mtp_step`)
+
+Given prefix `idx`, hidden state `h_last`, and already-chosen greedy token `t1`:
+1. Draft `t2` with `h_draft = model.mtp[0](h_last, model.tok_emb(t1))` → `out_head(final_norm(h_draft))`.
+2. Run **one** backbone pass on `cand = cat([idx, t1, t2], dim=1)[:, -model.ctx:]` → `h_new, logits_new`:
+
+```math
+cand position :   ...   -3 (idx[-1])   -2 (t1)          -1 (t2)
+logits_new    :   ...     (t1)          verified_t2       t3
+h_new slice   :   ...    h_last        h_new[:, -2:-1]   h_new[:, -1:]
+```
+
+- **Accepted** (`verified_t2 == t2`): emit `cat([t1, t2], dim=1)`, next state `h_new[:, -1:]`, next token `t3`, `True`.
+- **Rejected** (`verified_t2 != t2`): emit `t1`, next state `h_new[:, -2:-1]`, next token `verified_t2`, `False`.
 """,
     refs=[],
     reads=[dict(t="DeepSeek-V3 Technical Report (Section 2.2: Multi-Token Prediction)", u="https://arxiv.org/abs/2412.19437"),
