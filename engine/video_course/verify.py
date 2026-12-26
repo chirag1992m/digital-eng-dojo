@@ -15,6 +15,8 @@ import subprocess
 import time
 import urllib.parse
 
+from .providers import ytdlp_js_opts
+
 
 _AUTO_MIX_PREFIXES = ("RD", "WL", "LL", "LM", "FL")
 _NON_EDU_CATEGORIES = {"Music", "Gaming", "Comedy", "Sports", "Pets & Animals", "Autos & Vehicles"}
@@ -80,6 +82,7 @@ def _ytdlp_opts(settings):
         "ignoreerrors": True,
         "sleep_interval_requests": 1.5,
         "retries": 2,
+        **ytdlp_js_opts(),
     }
     browser = (((settings or {}).get("processing") or {}).get("cookies_from_browser") or "").strip()
     if browser:
