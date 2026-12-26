@@ -579,7 +579,7 @@ window.Course=(()=>{
 
   /* ---- 5. Interactive Video Dojo (#course/<rid>/v/<vid>) ---- */
   function videoDojo(rid,vid,startOverride=null){
-    let alive=true,player=null,pollTimer=null,es=null,lastTickS=null,lastDur=0,curTime=0,vp=null,meta=null,routeData=null,vdata=null,selectedConcept=null,chatScope='up_to_now',chatBusy=false;
+    let alive=true,player=null,pollTimer=null,es=null,lastTickS=null,lastDur=0,curTime=0,vp=null,meta=null,routeData=null,vdata=null,selectedConcept=null,chatScope='up_to_now',chatBusy=false,activeCp=null,dismissedCps=new Set();
     const encR=encodeURIComponent(rid),encV=encodeURIComponent(vid);
 
     function flushProgress(extra={}){
@@ -656,11 +656,14 @@ window.Course=(()=>{
       <div class="vlab">
         <section class="vleft">
           <div class="vframe"><div id="yt-player"></div><div id="yt-fallback" class="vfallback" hidden></div></div>
+          <div id="v-timeline" class="vtimeline" hidden></div>
+          <div id="v-cp-inline" hidden></div>
           <div id="v-proc" class="queue-box" hidden></div>
           <div class="vcontrols row sb">
             <div class="row">
               <span class="badge num" id="v-cur">${fmtTs(curTime)}</span>
-              <button type="button" id="v-bm">+ Bookmark timestamp</button>
+              <button type="button" id="v-bm">+ Bookmark</button>
+              <label class="sm row" style="gap:5px;cursor:pointer" title="Automatically pause video when reaching an unanswered concept checkpoint"><input type="checkbox" id="v-autopause" ${vp.auto_pause_checkpoints!==false?'checked':''}> Auto-pause checkpoints</label>
               <button type="button" class="sm" id="v-reproc" title="Process or re-process this lecture locally">${meta.status==='ready'?'Re-process':'Process now'}</button>
             </div>
             <div class="row">
@@ -673,11 +676,13 @@ window.Course=(()=>{
         <section class="vright">
           <div class="tabs" role="tablist">
             <button role="tab" data-t="ask" aria-selected="true">Ask the Video</button>
+            <button role="tab" data-t="quiz">Quiz <span id="v-qbadge" class="sm"></span></button>
             <button role="tab" data-t="outline">Chapters &amp; Visuals</button>
             <button role="tab" data-t="transcript">Transcript</button>
             <button role="tab" data-t="notes">Notes</button>
           </div>
           <div class="pane chat-pane" id="vp-ask"></div>
+          <div class="pane" id="vp-quiz" hidden></div>
           <div class="pane" id="vp-outline" hidden></div>
           <div class="pane" id="vp-transcript" hidden></div>
           <div class="pane" id="vp-notes" hidden></div>
@@ -692,6 +697,9 @@ window.Course=(()=>{
         await saveHeartbeat(null,{completed:!vp.completed});
         ctx.toast(vp.completed?'Marked as watched.':'Marked as unwatched.');
       };
+      $('#v-autopause').onchange=async e=>{
+        await saveHeartbeat(null,{auto_pause_checkpoints:e.target.checked});
+      };
       $('#v-reproc').onclick=async()=>{
         const act=meta.status==='ready'?'reprocess':'prioritize';
         await ctx.api(`custom-routes/${encR}/process`,{action:act,video_id:vid});
@@ -700,9 +708,197 @@ window.Course=(()=>{
 
       const showTab=t=>{
         $$('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-        for(const x of['ask','outline','transcript','notes'])$('#vp-'+x).hidden=x!==t;
+        for(const x of['ask','quiz','outline','transcript','notes'])$('#vp-'+x).hidden=x!==t;
       };
       $$('[role=tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
+
+      const renderTimeline=()=>{
+        const el=$('#v-timeline');if(!el)return;
+        const dur=lastDur||meta.duration_s||0;
+        const chs=vdata.study_guide?.chapters||meta.yt_chapters||[];
+        const cps=vdata.study_guide?.checkpoints||[];
+        if(dur<=0||(!chs.length&&!cps.length)){el.hidden=true;return}
+        el.hidden=false;
+        const pct=t=>Math.max(0,Math.min(100,(100*(t||0))/dur));
+        const ranges=(vp.watched_ranges||[]).map(([a,b])=>`<i class="tl-w" style="left:${pct(a)}%;width:${Math.max(0.4,pct(b)-pct(a))}%"></i>`).join('');
+        const segs=chs.map((c,i)=>{
+          const st=c.start_s??c.start_time??0,en=c.end_s??c.end_time??(chs[i+1]?.start_s??dur);
+          return`<button type="button" class="tl-seg" style="left:${pct(st)}%;width:${Math.max(1,pct(en)-pct(st))}%" data-seek="${st}" title="${ctx.esc(c.title)} (${fmtTs(st)})"></button>`;
+        }).join('');
+        const dots=cps.map((cp,i)=>{
+          const ans=(vp.checkpoints||{})[cp.id];
+          const cls=ans?(ans.correct?'ok':'no'):'todo';
+          return`<button type="button" class="tl-dot ${cls}" style="left:${pct(cp.trigger_s)}%" data-cp="${ctx.esc(cp.id)}" title="Checkpoint ${i+1}: ${ctx.esc(cp.concept||cp.prompt.slice(0,48))} (${fmtTs(cp.trigger_s)})"></button>`;
+        }).join('');
+        el.innerHTML=`<div class="tl-track">${ranges}${segs}<span class="tl-playhead" id="tl-ph" style="left:${pct(curTime)}%"></span>${dots}</div>
+          <div class="row sb sm" style="margin-top:4px"><span>${chs.length?`${chs.length} chapters`:''}${chs.length&&cps.length?' · ':''}${cps.length?`${cps.length} pause-and-check points`:''}</span><span>Click bar to seek · dots open checkpoints</span></div>`;
+        $$('[data-seek]',el).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
+        $$('[data-cp]',el).forEach(b=>b.onclick=()=>{
+          const cp=cps.find(x=>x.id===b.dataset.cp);
+          if(cp){activeCp=cp;renderInlineCheckpoint()}
+        });
+      };
+
+      const renderInlineCheckpoint=()=>{
+        const box=$('#v-cp-inline');if(!box)return;
+        if(!activeCp){box.hidden=true;box.innerHTML='';return}
+        const cp=activeCp,ans=(vp.checkpoints||{})[cp.id];
+        box.hidden=false;
+        box.innerHTML=`<div class="check" style="margin:0;max-width:none">
+          <div class="row sb"><div class="sm"><b>Pause &amp; check</b> · ${ctx.esc(cp.concept||'Checkpoint')} (${fmtTs(cp.trigger_s)})</div><button type="button" class="sm" id="cp-close">Dismiss</button></div>
+          <div style="margin-top:6px"><b>${ctx.inl(cp.prompt)}</b></div>
+          <div class="opts">${(cp.options||[]).map((o,j)=>{
+            const cls=!ans?'':j===cp.answer_idx?'ok':j===ans.selected_idx?'no':'';
+            return`<button type="button" data-cp-opt="${j}" class="${cls}">${ctx.inl(o)}</button>`;
+          }).join('')}</div>
+          ${ans?`<p class="sm" style="margin-top:8px"><b class="${ans.correct?'good':'bad'}">${ans.correct?'Spot on.':'Not quite.'}</b> ${ctx.inl(cp.explanation||'')}</p>`:''}
+          <div class="row" style="margin-top:8px">
+            <button type="button" class="go sm" id="cp-resume">Continue video ▶</button>
+            <button type="button" class="sm" id="cp-rewatch">Re-watch ${fmtTs(cp.review_s||0)}</button>
+            <button type="button" class="sm" id="cp-ask">Ask tutor why</button>
+          </div>
+        </div>`;
+        $('#cp-close',box).onclick=()=>{dismissedCps.add(cp.id);activeCp=null;renderInlineCheckpoint()};
+        $('#cp-resume',box).onclick=()=>{dismissedCps.add(cp.id);activeCp=null;renderInlineCheckpoint();try{player?.playVideo?.()}catch(_){}};
+        $('#cp-rewatch',box).onclick=()=>{dismissedCps.add(cp.id);activeCp=null;renderInlineCheckpoint();seekTo(cp.review_s||0)};
+        $('#cp-ask',box).onclick=()=>{showTab('ask');sendQuestion(`Explain the answer to this checkpoint question: "${cp.prompt}"`)};
+        $$('[data-cp-opt]',box).forEach(b=>b.onclick=async()=>{
+          try{
+            const r=await ctx.api(`custom-routes/${encR}/video/${encV}/checkpoint`,{checkpoint_id:cp.id,selected_idx:+b.dataset.cpOpt});
+            vp=r.progress;
+            renderInlineCheckpoint();renderTimeline();renderQuiz();
+          }catch(err){ctx.toast(err.message)}
+        });
+      };
+
+      const renderQuiz=()=>{
+        const g=vdata.study_guide;
+        const cps=g?.checkpoints||[];
+        const mcqs=g?.quiz?.mcq||[];
+        const frees=g?.quiz?.free_response||[];
+        const qb=$('#v-qbadge');
+        if(qb){
+          const bp=vp.quiz?.best_pct;
+          qb.textContent=bp!=null?`(${bp}%)`:(mcqs.length||cps.length?`(${mcqs.length+frees.length})`:'');
+        }
+        if(!cps.length&&!mcqs.length&&!frees.length){
+          $('#vp-quiz').innerHTML='<p class="sm">No checkpoints or quiz generated yet. Process this lecture locally to create concept-boundary Pause &amp; Check prompts and an end-of-video Mastery Quiz.</p>';
+          return;
+        }
+        const cpDone=cps.filter(c=>vp.checkpoints?.[c.id]?.correct).length;
+        const qBest=vp.quiz?.best_pct;
+        const mcqAns=vp.quiz?.mcq||{};
+        const freeAns=vp.quiz?.free||{};
+
+        const cpHtml=cps.length?`<section class="col" style="margin-bottom:18px">
+          <div class="row sb"><h3>In-video checkpoints</h3><span class="sm num">${cpDone}/${cps.length} correct</span></div>
+          ${cps.map((cp,i)=>{
+            const a=vp.checkpoints?.[cp.id];
+            return`<div class="bm-card">
+              <div class="row sb sm"><b>#${i+1} · ${ctx.esc(cp.concept||'Checkpoint')}</b><button type="button" class="ts-pill" data-seek="${cp.review_s||cp.trigger_s}">${fmtTs(cp.trigger_s)}</button></div>
+              <div style="margin-top:6px">${ctx.inl(cp.prompt)}</div>
+              <div class="check-opts">${(cp.options||[]).map((o,j)=>{
+                const cls=!a?'':j===cp.answer_idx?'ok':j===a.selected_idx?'no':'';
+                return`<button type="button" data-qcp="${ctx.esc(cp.id)}" data-opt="${j}" class="${cls}">${ctx.inl(o)}</button>`;
+              }).join('')}</div>
+              ${a?`<p class="sm" style="margin-top:6px"><b class="${a.correct?'good':'bad'}">${a.correct?'Correct.':'Not quite.'}</b> ${ctx.inl(cp.explanation||'')} <button type="button" class="link-btn" data-seek="${cp.review_s||0}">Re-watch ${fmtTs(cp.review_s||0)}</button></p>`:''}
+            </div>`;
+          }).join('')}
+        </section>`:'';
+
+        const mcqHtml=mcqs.length?`<section class="col" style="margin-bottom:18px">
+          <div class="row sb"><h3>End-of-video mastery quiz</h3><span class="sm num">${qBest!=null?`Best score: ${qBest}%`:`${mcqs.length} questions`}</span></div>
+          ${mcqs.map((q,i)=>{
+            const a=mcqAns[q.id];
+            return`<div class="bm-card">
+              <div class="row sb sm"><b>Q${i+1}${q.concept?` · ${ctx.esc(q.concept)}`:''}</b><button type="button" class="ts-pill" data-seek="${q.review_s||0}">Review ${fmtTs(q.review_s||0)}</button></div>
+              <div style="margin-top:6px">${ctx.inl(q.prompt)}</div>
+              <div class="check-opts">${(q.options||[]).map((o,j)=>{
+                const cls=!a?'':j===q.answer_idx?'ok':j===a.selected_idx?'no':'';
+                return`<button type="button" data-mcq="${ctx.esc(q.id)}" data-opt="${j}" class="${cls}">${ctx.inl(o)}</button>`;
+              }).join('')}</div>
+              ${a?`<p class="sm" style="margin-top:6px"><b class="${a.correct?'good':'bad'}">${a.correct?'Correct.':'Needs review.'}</b> ${ctx.inl(q.explanation||'')} <button type="button" class="link-btn" data-seek="${q.review_s||0}">Jump to ${fmtTs(q.review_s||0)}</button></p>`:''}
+            </div>`;
+          }).join('')}
+        </section>`:'';
+
+        const freeHtml=frees.length?`<section class="col" style="margin-bottom:18px">
+          <h3>Explain it back (Feynman check · Local LLM graded)</h3>
+          ${frees.map((f,i)=>{
+            const gRes=freeAns[f.id];
+            return`<div class="bm-card col" style="gap:8px">
+              <div class="row sb sm"><b>F${i+1}${f.concept?` · ${ctx.esc(f.concept)}`:''}</b><button type="button" class="ts-pill" data-seek="${f.review_s||0}">Review ${fmtTs(f.review_s||0)}</button></div>
+              <div>${ctx.inl(f.prompt)}</div>
+              <textarea rows="3" data-fr-in="${ctx.esc(f.id)}" placeholder="Explain this concept in your own words (2–4 sentences)…">${ctx.esc(gRes?.answer||'')}</textarea>
+              <div class="row sb">
+                <button type="button" class="go sm" data-fr-go="${ctx.esc(f.id)}">Grade with local LLM</button>
+                ${gRes?`<span class="badge ${gRes.score_0_100>=75?'ok':gRes.score_0_100>=50?'warn':'bad'}">${gRes.score_0_100}/100 · ${ctx.esc(gRes.verdict||'Graded')}</span>`:''}
+              </div>
+              ${gRes?`<div class="feyn-res">
+                <p class="sm">${ctx.inl(gRes.feedback||'')}</p>
+                ${(gRes.strengths||[]).length?`<p class="sm good" style="margin-top:4px"><b>Nailed:</b> ${gRes.strengths.map(x=>ctx.esc(x)).join('; ')}</p>`:''}
+                ${(gRes.missing||[]).length?`<p class="sm bad" style="margin-top:4px"><b>Revisit:</b> ${gRes.missing.map(x=>ctx.esc(x)).join('; ')}</p>`:''}
+                ${f.model_answer?`<details style="margin-top:6px"><summary class="sm">Reference explanation</summary><p class="sm" style="margin-top:4px">${ctx.inl(f.model_answer)}</p></details>`:''}
+              </div>`:''}
+            </div>`;
+          }).join('')}
+        </section>`:'';
+
+        $('#vp-quiz').innerHTML=`${cpHtml}${mcqHtml}${freeHtml}
+          <div class="row sb" style="padding-top:8px;border-top:1px solid var(--rule)">
+            <span class="sm">Want more practice on this lecture?</span>
+            <button type="button" id="q-gen" class="sm">+ Generate extra practice questions</button>
+          </div>`;
+
+        $$('[data-seek]',$('#vp-quiz')).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
+        $$('[data-qcp]',$('#vp-quiz')).forEach(b=>b.onclick=async()=>{
+          try{
+            const r=await ctx.api(`custom-routes/${encR}/video/${encV}/checkpoint`,{checkpoint_id:b.dataset.qcp,selected_idx:+b.dataset.opt});
+            vp=r.progress;renderQuiz();renderTimeline();if(activeCp?.id===b.dataset.qcp)renderInlineCheckpoint();
+          }catch(err){ctx.toast(err.message)}
+        });
+        $$('[data-mcq]',$('#vp-quiz')).forEach(b=>b.onclick=async()=>{
+          try{
+            const r=await ctx.api(`custom-routes/${encR}/video/${encV}/quiz`,{mcq_answers:{[b.dataset.mcq]:+b.dataset.opt}});
+            vp=r.progress;renderQuiz();
+          }catch(err){ctx.toast(err.message)}
+        });
+        $$('[data-fr-go]',$('#vp-quiz')).forEach(b=>b.onclick=async()=>{
+          const fid=b.dataset.frGo,inp=$(`[data-fr-in="${fid}"]`,$('#vp-quiz'));
+          const ans=inp?.value?.trim()||'';
+          if(ans.length<8)return ctx.toast('Write a couple of sentences first.');
+          b.disabled=true;b.textContent='Grading…';
+          try{
+            const r=await ctx.api(`custom-routes/${encR}/video/${encV}/quiz`,{free_question_id:fid,answer:ans});
+            vp=r.progress;renderQuiz();
+          }catch(err){b.disabled=false;b.textContent='Grade with local LLM';ctx.toast(err.message)}
+        });
+        if($('#q-gen',$('#vp-quiz')))$('#q-gen',$('#vp-quiz')).onclick=async e=>{
+          const btn=e.target;btn.disabled=true;btn.textContent='Generating…';
+          const missed=mcqs.filter(q=>mcqAns[q.id]&&!mcqAns[q.id].correct).map(q=>q.concept).filter(Boolean);
+          try{
+            const r=await ctx.api(`custom-routes/${encR}/video/${encV}/quiz-generate`,{focus_concepts:missed,count:3});
+            vdata.study_guide=r.study_guide;
+            renderQuiz();ctx.toast(`Added ${r.added.length} fresh practice questions!`);
+          }catch(err){btn.disabled=false;btn.textContent='+ Generate extra practice questions';ctx.toast(err.message)}
+        };
+      };
+
+      const checkTriggeredCheckpoint=()=>{
+        const cps=vdata.study_guide?.checkpoints||[];
+        if(!cps.length)return;
+        for(const cp of cps){
+          if(vp.checkpoints?.[cp.id]||dismissedCps.has(cp.id))continue;
+          if(curTime>=cp.trigger_s&&curTime<=cp.trigger_s+8){
+            activeCp=cp;
+            if(vp.auto_pause_checkpoints!==false){
+              try{player?.pauseVideo?.()}catch(_){}
+            }
+            renderInlineCheckpoint();
+            return;
+          }
+        }
+      };
 
       const renderProcBanner=(stage,detail,frac)=>{
         const box=$('#v-proc');if(!box)return;
@@ -894,13 +1090,15 @@ window.Course=(()=>{
           const st=$('#v-st');if(st)st.innerHTML=statusBadge(meta.status);
           const rp=$('#v-reproc');if(rp)rp.textContent=meta.status==='ready'?'Re-process':'Process now';
           renderProcBanner(meta.status,meta.stage_detail,null);
-          renderSummary();renderOutline();renderTranscript();renderChat();
+          renderTimeline();renderSummary();renderOutline();renderTranscript();renderChat();renderQuiz();
         }catch(_){}
       };
 
       renderProcBanner(meta.status,meta.stage_detail,null);
+      renderTimeline();
       renderSummary();
       renderChat();
+      renderQuiz();
       renderNotes();
       renderOutline();
       renderTranscript();
@@ -957,7 +1155,11 @@ window.Course=(()=>{
               }else if(st===YT.PlayerState.PAUSED||st===YT.PlayerState.ENDED){
                 const iv=(lastTickS!=null&&t>lastTickS&&(t-lastTickS)<=25)?[lastTickS,t]:null;
                 lastTickS=null;
-                saveHeartbeat(iv,st===YT.PlayerState.ENDED?{completed:true}:{});
+                saveHeartbeat(iv,st===YT.PlayerState.ENDED?{completed:true}:{}).then(()=>renderTimeline());
+                if(st===YT.PlayerState.ENDED&&(vdata.study_guide?.quiz?.mcq?.length||vdata.study_guide?.quiz?.free_response?.length)){
+                  showTab('quiz');
+                  ctx.toast('Lecture finished — test your understanding with the Mastery Quiz!');
+                }
               }
             },
             onError:ev=>{
@@ -979,14 +1181,16 @@ window.Course=(()=>{
         curTime=t;
         const ct=$('#v-cur');if(ct)ct.textContent=fmtTs(t);
         const bt=$('#bm-ts');if(bt&&!$('#bm-txt')?.value)bt.textContent=fmtTs(t);
+        const ph=$('#tl-ph');if(ph&&lastDur>0)ph.style.left=Math.max(0,Math.min(100,(100*t)/lastDur))+'%';
         syncActiveTranscriptLine();
         if(st===1&&document.visibilityState==='visible'){
+          checkTriggeredCheckpoint();
           if(lastTickS!=null&&t>lastTickS&&(t-lastTickS)<=15){
-            saveHeartbeat([lastTickS,t]);
+            saveHeartbeat([lastTickS,t]).then(()=>renderTimeline());
           }
           lastTickS=t;
         }
-      },2500);
+      },2000);
       scrollTo(0,0);
     };
 

@@ -240,3 +240,145 @@ def stream_answer(store, model_client, rid, question, video_id=None, current_s=0
             ],
         )
     yield {"t": "done", "answer": full, "chat": updated_chat}
+
+
+def grade_free_response(store, model_client, rid, vid, question_id, student_answer):
+    """Grade a student's free-response 'Explain it back' (Feynman) answer using the local LLM."""
+    ans = (student_answer or "").strip()
+    if len(ans) < 8:
+        raise ValueError("Write a couple of sentences explaining the concept before grading.")
+
+    guide = store.get_study_guide(rid, vid)
+    if not guide:
+        raise ValueError("No study guide found for this lecture.")
+
+    free_qs = (guide.get("quiz") or {}).get("free_response") or []
+    qobj = next((q for q in free_qs if q.get("id") == question_id), None)
+    if not qobj:
+        raise ValueError(f"Unknown free-response question: {question_id}")
+
+    review_s = float(qobj.get("review_s") or 0)
+    win = store.get_window_chunks(rid, vid, center_s=review_s, before_s=90.0, after_s=90.0)
+    excerpt = "\n".join(c.get("combined_text", "")[:700] for c in win[:2])
+
+    prompt = (
+        "You are grading a student's short conceptual explanation ('Feynman check') for an engineering lecture.\n"
+        f"Question: {qobj['prompt']}\n"
+        f"Concept: {qobj.get('concept', '')}\n"
+        f"Key Rubric Points: {qobj.get('rubric', [])}\n"
+        f"Reference Model Answer: {qobj.get('model_answer', '')}\n"
+        + (f"\nRelevant Lecture Excerpt (around {fmt_ts(review_s)}):\n{excerpt}\n" if excerpt else "")
+        + f"\nStudent's Answer:\n{ans}\n\n"
+        "Grade fairly on conceptual understanding (not exact wording). Return ONLY valid JSON:\n"
+        "{\n"
+        '  "score_0_100": 0 to 100 integer,\n'
+        '  "verdict": "Strong understanding" | "Partially correct" | "Needs review",\n'
+        '  "feedback": "2-3 concise, constructive sentences",\n'
+        '  "strengths": ["1-3 things the student explained well"],\n'
+        '  "missing": ["0-3 key nuances or misconceptions to revisit"]\n'
+        "}"
+    )
+
+    settings = store.get_settings()
+    res = model_client.chat_json(
+        "llm",
+        settings,
+        [
+            {"role": "system", "content": "You are a fair, rigorous engineering tutor grading conceptual answers. Return ONLY valid JSON."},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        max_tokens=800,
+    )
+    score = max(0, min(100, int(res.get("score_0_100") or 0)))
+    verdict = str(res.get("verdict") or ("Strong understanding" if score >= 80 else ("Partially correct" if score >= 50 else "Needs review")))
+    graded = {
+        "answer": ans[:3000],
+        "score_0_100": score,
+        "verdict": verdict[:80],
+        "feedback": str(res.get("feedback") or "").strip()[:800],
+        "strengths": [str(x).strip()[:200] for x in (res.get("strengths") or []) if str(x).strip()][:4],
+        "missing": [str(x).strip()[:200] for x in (res.get("missing") or []) if str(x).strip()][:4],
+        "review_s": review_s,
+    }
+    total_q = len((guide.get("quiz") or {}).get("mcq") or []) + len(free_qs)
+    vp = store.record_quiz_submission(rid, vid, free_results={question_id: graded}, total_questions=total_q)
+    return {
+        "result": graded,
+        "progress": vp,
+        "scores": store.video_scores(rid, vid, vp=vp, guide=guide),
+        "summary": store.route_summary(rid),
+    }
+
+
+def generate_extra_practice_questions(store, model_client, rid, vid, focus_concepts=None, count=3):
+    """Generate fresh conceptual MCQs grounded in saved metadata and append them to `study_guide.json`."""
+    meta = store.get_video_meta(rid, vid)
+    guide = store.get_study_guide(rid, vid)
+    if not meta or not guide:
+        raise ValueError("Process this lecture first before generating extra practice questions.")
+
+    existing_mcq = list((guide.get("quiz") or {}).get("mcq") or [])
+    existing_prompts = [q.get("prompt", "") for q in existing_mcq]
+    concepts = guide.get("concepts") or []
+    chapters = guide.get("chapters") or []
+    dur = float(meta.get("duration_s") or 0)
+
+    focus_str = ", ".join(focus_concepts[:6]) if focus_concepts else ", ".join(c["name"] for c in concepts[:8])
+    prompt = (
+        f"Lecture: {meta.get('title')}\n"
+        f"TL;DR: {guide.get('tldr', '')}\n"
+        f"Focus concepts (prioritize these): {focus_str}\n"
+        "Chapters:\n" + "\n".join(f"- [{fmt_ts(c.get('start_s', 0))}] {c.get('title')}: {c.get('summary', '')}" for c in chapters[:10]) + "\n"
+        "Existing questions (DO NOT repeat these):\n" + "\n".join(f"- {p}" for p in existing_prompts[-12:]) + "\n\n"
+        f"Generate {max(1, min(5, int(count)))} NEW deeper conceptual multiple-choice questions.\n"
+        "Return ONLY valid JSON:\n"
+        '{"mcq": [{"concept": "...", "review_s": <seconds>, "prompt": "...", "options": ["A","B","C","D"], "answer_idx": 0, "explanation": "..."}]}'
+    )
+
+    settings = store.get_settings()
+    res = model_client.chat_json(
+        "llm",
+        settings,
+        [
+            {"role": "system", "content": "You create fresh, rigorous engineering practice questions. Return ONLY valid JSON."},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.4,
+        max_tokens=1600,
+    )
+
+    added = []
+    start_idx = len(existing_mcq) + 1
+    for q in res.get("mcq") or []:
+        if not isinstance(q, dict):
+            continue
+        pr = str(q.get("prompt") or "").strip()
+        opts = [str(o).strip() for o in (q.get("options") or []) if str(o).strip()][:4]
+        if not pr or len(opts) < 2:
+            continue
+        ans = int(q.get("answer_idx", 0)) if str(q.get("answer_idx", 0)).lstrip("-").isdigit() else 0
+        if ans < 0 or ans >= len(opts):
+            ans = 0
+        rs = max(0.0, float(q.get("review_s") or 0))
+        if dur > 0:
+            rs = min(dur, rs)
+        item = {
+            "id": f"q{start_idx + len(added)}",
+            "concept": str(q.get("concept") or "").strip()[:100],
+            "review_s": round(rs, 1),
+            "prompt": pr[:500],
+            "options": opts,
+            "answer_idx": ans,
+            "explanation": str(q.get("explanation") or "").strip()[:600],
+        }
+        added.append(item)
+
+    if not added:
+        raise RuntimeError("Local LLM did not produce valid practice questions.")
+
+    guide.setdefault("quiz", {"mcq": [], "free_response": []})
+    guide["quiz"]["mcq"] = existing_mcq + added
+    store.save_study_guide(rid, vid, guide)
+    return {"added": added, "study_guide": guide}
+
