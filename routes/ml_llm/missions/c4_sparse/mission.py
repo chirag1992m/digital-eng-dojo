@@ -2,19 +2,48 @@ META = dict(
     act=3, n=4, year=2025, title="Look things up", tag="DeepSeek Sparse Attention",
     minutes=20, concepts=["deepseek_sparse_attention"], models="DeepSeek V3.2, GLM-5, Mistral Large 4",
     brief="""
-A window drops tokens by age. DSA drops them by **relevance**: a tiny scorer, the lightning indexer, rates every past token for every query, and the real attention only runs on the best `k`.
+A sliding window drops tokens by age. **DeepSeek Sparse Attention (DSA)** drops them by *content*: a tiny **lightning indexer** scores every past token for every query, and full attention runs only on the top `k` candidates.
 
-You write the indexer score, the causal top-k mask, and the loss that trains the indexer.
+Because `topk` is discrete, no gradient flows from the language-model loss into the indexer. DSA trains the indexer in two stages: first keep attention dense (`topk=None`) while training the indexer via KL divergence to imitate the head-averaged attention distribution; then turn `topk` on.
 
-That loss is the interesting part. Top-k is a hard choice, so no gradient flows from the language-model loss into the indexer. DeepSeek warms it up separately: attention stays dense while the indexer learns to imitate the attention distribution through a KL term. Only then is the top-k switched on. We do the same.
+### Formula
 
-One trap in the mask: token 2 asking for its best 8 tokens has only 3 candidates. `topk` fills the rest with **future** tokens scored `-inf`, and returns them without complaint.
+```math
+1. LightningIndexer(x):
+   q = W_q(x) ∈ ℝ^(b, t, H_I, d_I)        k = W_k(x) ∈ ℝ^(b, s, d_I)  [shared]
+   w = W_w(x) ∈ ℝ^(b, t, H_I)
+
+   raw[b, t, h, s] = ReLU( (q[b, t, h] · k[b, s]) / √d_I )
+   I[b, t, s]      = Σ_{h=1..H_I} (w[b, t, h] / √H_I) · raw[b, t, h, s]
+
+2. Causal top-k mask (scores: (b, t, s), t == s):
+   scores_masked = masked_fill(scores, ~causal, −∞)
+   idx           = topk(scores_masked, min(k, t), dim=−1).indices
+   allowed       = scatter(False, −1, idx, True) & causal
+
+3. Indexer KL loss (target = head-averaged attention, detached):
+   target  = weights.mean(dim=1).detach()                      # (b, t, s)
+   log q   = log_softmax(masked_fill(index_scores, ~allowed, −1e9), dim=−1)
+   log p   = log(clamp_min(target, 1e−9))
+   L_index = mean_{b, t} Σ_s target[b, t, s] · (log p[b, t, s] − log q[b, t, s])
+```
+
+### Shapes & Traps
+
+- **Both scaling factors in `LightningIndexer`:** scale the dot product by `1 / √index_dim` *before* `ReLU`, and scale the head weights `W_w(x)` by `1 / √index_heads` *before* summing over index heads.
+- **Early-row trap in `topk_mask`:** row `t = 0` has only 1 valid causal candidate, yet `topk` always returns `min(k, T)` indices — padding with future `-inf` entries without warning. Intersecting `& causal` after `scatter` removes those future slots.
+- **NaN-safe KL in `index_loss`:** `index_scores` and `allowed` have shape `(b, t, s)`, while `weights` has shape `(b, num_heads, t, s)`. Mask disallowed entries with `-1e9` (not `-inf`) and clamp `target` with `clamp_min(1e-9)` before `.log()`, otherwise `0 * (-inf)` or `0 * log(0)` produces `NaN`.
+- **Two-way gradient cut:** `x.detach()` stops `L_index` from bending earlier layers, and `target.detach()` stops `L_index` from bending `W_Q, W_K, W_V`.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/09_dsa/gpt_with_kv_dsa.py", symbol="class LightningIndexer", note="The scorer, with the ReLU and per-head weights from the V3.2 paper."),
           dict(repo="LLMs-from-scratch", path="ch04/09_dsa/gpt_with_kv_dsa.py", symbol="class MultiHeadAttentionWithDSA", note="How the selected indices become a mask. The KL warm-up is not part of this file; it is added here.")],
-    reads=[dict(t="DeepSeek Sparse Attention From Scratch", u="https://sebastianraschka.com/blog/2026/deepseek-sparse-attention-from-scratch.html"),
-           dict(t="Gallery: DeepSeek Sparse Attention", u="https://sebastianraschka.com/llm-architecture-gallery/deepseek-sparse-attention/"),
-           dict(t="From DeepSeek V3 to V3.2", u="https://magazine.sebastianraschka.com/p/technical-deepseek")],
+    reads=[
+          dict(t='DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models (DeepSeek-AI, 2025 — DeepSeek Sparse Attention)', u='https://arxiv.org/abs/2512.02556', paper=True),
+          dict(t='Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention (Yuan et al., 2025)', u='https://arxiv.org/abs/2502.11089', paper=True),
+          dict(t='DeepSeek Sparse Attention From Scratch', u='https://sebastianraschka.com/blog/2026/deepseek-sparse-attention-from-scratch.html'),
+          dict(t='Gallery: DeepSeek Sparse Attention', u='https://sebastianraschka.com/llm-architecture-gallery/deepseek-sparse-attention/'),
+          dict(t='From DeepSeek V3 to V3.2', u='https://magazine.sebastianraschka.com/p/technical-deepseek'),
+    ],
     hints=["Score: `relu(q_h . k / sqrt(index_dim))` for each index head, then a weighted sum with `W_w(x) / sqrt(index_heads)`. `einsum('bthd,bsd->bths')` does the first step.",
            "Mask the future with `-inf`, take `topk`, `scatter` True into a boolean tensor, and **and** it with the causal mask again.",
            "Target = attention weights averaged over heads, `.detach()`. Loss = `(target * (log target - log_softmax(index_scores))).sum(-1).mean()`, with forbidden positions set to a large negative number before the log-softmax."],

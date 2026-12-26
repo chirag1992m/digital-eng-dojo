@@ -2,17 +2,42 @@ META = dict(
     act=4, n=2, year=2023, title="Better, not good", tag="Direct preference optimisation",
     minutes=20, concepts=["dpo"], models="Zephyr, Tulu 3, OLMo 2, SmolLM3",
     brief="""
-You have pairs: same prompt, two answers, one preferred. DPO turns the pair into a classification loss on log-probabilities, with a frozen copy of the model as the reference.
+You have pairs: same prompt, two answers, one preferred. DPO turns the pair into a binary classification loss on sequence log-probabilities, anchored by a frozen reference copy of the model.
 
-The preference here can be counted: of two samples from the Shakespeare model, prefer the one with **more line breaks**. So we can check whether the model does what was asked, and what it broke on the way.
+The preference here can be counted: of two samples from the Shakespeare model, prefer the one with **more line breaks**. So we can check both whether the model obeys the preference and what it broke along the way.
 
-Write `compute_logprobs` (aligned, masked, **summed** over the answer) and the loss. Then the experiment sweeps `beta`.
+### Formula
+
+```math
+Sequence log-probability (summed over answer tokens, not averaged):
+  log π(y | x) = Σ_{j : mask[j + 1] = 1}  log softmax(logits[:, j])[labels[:, j + 1]]
+
+DPO preference margin & loss:
+  m     = (log π(y_w) − log π(y_l)) − (log π_ref(y_w) − log π_ref(y_l))
+  L_DPO = −mean( log σ(β · m) )
+
+Gradient (weight σ(−β m) fades as the margin grows):
+  ∇_θ L_DPO = −β · σ(−β m) · ( ∇_θ log π(y_w) − ∇_θ log π(y_l) )
+
+Implicit rewards (logged without β, detached):
+  r_chosen   = mean( (log π(y_w) − log π_ref(y_w)).detach() )
+  r_rejected = mean( (log π(y_l) − log π_ref(y_l)).detach() )
+```
+
+### Shapes & Contracts
+
+- `compute_logprobs`: `logits` `(b, t, vocab)`, `labels` `(b, t)`, `answer_mask` `(b, t)` → `(b,)`. Pair `logits[:, :-1]` with `labels[:, 1:]` and **`answer_mask[:, 1:]`** (shift the mask together with the labels), then **sum** over time.
+- `compute_dpo_loss`: `model_chosen`, `model_rejected`, `ref_chosen`, `ref_rejected` all `(b,)` → returns `(loss, chosen_rewards, rejected_rewards)` as scalars. Note: here implicit rewards omit the `β` factor (`model - ref`, detached) so they stay directly readable in nats across `beta` sweeps.
+
+Then the experiment sweeps `beta`.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch07/04_preference-tuning-with-dpo/dpo-from-scratch.ipynb", symbol="def compute_dpo_loss(", note="The loss."),
           dict(repo="LLMs-from-scratch", path="ch07/04_preference-tuning-with-dpo/dpo-from-scratch.ipynb", symbol="def compute_logprobs(", note="This version averages per token; the paper and this mission sum. With 64-token answers that makes the same beta act 64 times weaker.")],
-    reads=[dict(t="LLM Training: RLHF and Its Alternatives", u="https://magazine.sebastianraschka.com/p/llm-training-rlhf-and-its-alternatives"),
-           dict(t="How Good Are the Latest Open LLMs? And Is DPO Better Than PPO?", u="https://magazine.sebastianraschka.com/p/how-good-are-the-latest-open-llms"),
-           dict(t="DPO (Rafailov et al.)", u="https://arxiv.org/abs/2305.18290")],
+    reads=[
+          dict(t='Direct Preference Optimization: Your Language Model is Secretly a Reward Model (Rafailov et al., 2023)', u='https://arxiv.org/abs/2305.18290', paper=True),
+          dict(t='LLM Training: RLHF and Its Alternatives', u='https://magazine.sebastianraschka.com/p/llm-training-rlhf-and-its-alternatives'),
+          dict(t='How Good Are the Latest Open LLMs? And Is DPO Better Than PPO?', u='https://magazine.sebastianraschka.com/p/how-good-are-the-latest-open-llms'),
+    ],
     hints=["`logits[:, :-1]` with `labels[:, 1:]`, and shift the mask the same way as the labels.",
            "`logits = (model_chosen - model_rejected) - (ref_chosen - ref_rejected)`; `loss = -logsigmoid(beta * logits).mean()`.",
            "Implicit reward: `model_x - ref_x`, detached. Both should be logged separately. Their difference alone hides what happens."],

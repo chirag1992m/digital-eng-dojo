@@ -2,17 +2,40 @@ META = dict(
     act=2, n=3, year=2020, title="Stop recomputing", tag="KV cache",
     minutes=15, concepts=["kv_cache"], models="Every model you have ever chatted with",
     brief="""
-To write token 1,001, a plain GPT runs all 1,000 earlier tokens through every layer again. Their keys and values have not changed since the last step.
+To write token 1,001, a plain GPT runs all 1,000 earlier tokens through every layer again. Because causal attention never lets a token see the future, past keys and values never change.
 
-Store them. Three things must agree: what you append, **which rows of the mask** the new queries use, and how many tokens `generate` feeds per step.
+### Compute vs Memory
 
-If you only ever feed one token after the prompt, a wrong mask goes unnoticed. The tests also feed chunks, as speculative decoding and multi-turn chat do.
+```math
+Prompt length T_p, generating N new tokens:
+  Without cache:  T_p + (T_p+1) + ... + (T_p+N-1)  =  O(N·T_p + N²)  tokens processed
+  With KV cache:  T_p + 1 + 1 + ... + 1            =  T_p + N - 1    tokens processed
+
+KV-cache memory:
+  Bytes = 2 (K, V) · B · L · T_total · H · d_head · bytes_per_elem
+```
+
+### Shapes & Contracts
+
+```math
+queries:        (b, H, num_tokens, d_head)
+keys, values:   (b, H, T_total, d_head)          concatenated along dim=2
+mask slice:     self.mask[start : start + num_tokens, :T_total]
+                (True = block future, False = attend; masked_fill(..., -torch.inf))
+generate(idx):  1 prefill call on (b, T_p), then N - 1 decode calls on next_idx (b, 1)
+```
+
+Three things must agree: what you append along `dim=2`, **which rows of the mask** (`start : start + num_tokens`) the new queries read, and how many tokens `generate` feeds per step. If you only ever test 1-token decoding, a wrong mask goes unnoticed—the tests also feed multi-token chunks, as speculative decoding and multi-turn chat do.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/03_kv-cache/gpt_with_kv_cache.py", symbol="class MultiHeadAttention(", note="The changed lines are marked NEW."),
           dict(repo="LLMs-from-scratch", path="ch04/03_kv-cache/gpt_with_kv_cache.py", symbol="def generate_text_simple_cached(", note="The matching decoding loop."),
           dict(repo="LLMs-from-scratch", path="ch04/03_kv-cache/gpt_with_kv_cache_optimized.py", symbol="class MultiHeadAttention(", note="Allocates the cache once instead of concatenating.")],
-    reads=[dict(t="Understanding and Coding the KV Cache in LLMs from Scratch", u="https://magazine.sebastianraschka.com/p/coding-the-kv-cache-in-llms"),
-           dict(t="Gallery: KV cache calculations", u="https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/")],
+    reads=[
+          dict(t='Efficiently Scaling Transformer Inference (Pope et al., 2022 — KV-cache memory & latency)', u='https://arxiv.org/abs/2211.05102', paper=True),
+          dict(t='Fast Transformer Decoding: One Write-Head is All You Need (Shazeer, 2019)', u='https://arxiv.org/abs/1911.02150', paper=True),
+          dict(t='Understanding and Coding the KV Cache in LLMs from Scratch', u='https://magazine.sebastianraschka.com/p/coding-the-kv-cache-in-llms'),
+          dict(t='Gallery: KV cache calculations', u='https://sebastianraschka.com/llm-architecture-gallery/kv-cache-calculations/'),
+    ],
     hints=["`torch.cat([self.cache_k, keys], dim=2)`: with shape `(b, heads, tokens, head_dim)`, the token dimension is 2.",
            "`start` is the number of tokens cached **before** this call. The mask rows are `start : start + num_tokens`, the columns are all keys.",
            "`generate`: one call with the whole prompt, then loop: argmax, append, feed only `next_idx`."],

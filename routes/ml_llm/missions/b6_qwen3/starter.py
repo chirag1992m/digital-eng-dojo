@@ -45,11 +45,13 @@ class Attention(nn.Module):
         self.cache = None  # (keys, values) of the groups
 
     def forward(self, x, cos, sin, use_cache=False):
+        """x: (b, t, emb_dim) -> (b, t, emb_dim). Note: num_heads * head_dim != emb_dim in Qwen3!"""
         b, t, _ = x.shape
-        # TODO 1: project and split into heads. q has num_heads, k and v have num_kv_groups
-        # TODO 2: QK-Norm, then RoPE. With a filled cache, the first new token is not at position 0
-        # TODO 3: with use_cache, append to self.cache = (k, v), stored before the expansion
-        # TODO 4: expand the groups, attend with a causal mask that also covers cached tokens, merge, project
+        # TODO 1: project & split: q -> (b, num_heads, t, head_dim), k, v -> (b, num_kv_groups, t, head_dim)
+        # TODO 2: QK-Norm (self.q_norm(q), self.k_norm(k)), THEN apply_rope with offset = cached length (0 if empty/uncached)
+        # TODO 3: if use_cache, concat [cached, new] along dim=2 and store self.cache = (k, v) BEFORE expansion
+        # TODO 4: repeat_interleave(num_heads // num_kv_groups, dim=1), SDPA with tril(offset) bool mask (True = attend),
+        #         merge to (b, t, num_heads * head_dim), then self.out_proj -> (b, t, emb_dim)
         raise NotImplementedError
 
 
@@ -98,8 +100,13 @@ class Qwen3(nn.Module):
 
 
 def name_map(n_layers):
-    """{our parameter name: name in the Hugging Face file}. Leave out the tied output head."""
+    """Return {our_param_name: hf_param_name} for all parameters except the tied out_head.
+    HF layer i suffixes under `model.layers.{i}.`:
+      self_attn.{q,k,v,o}_proj.weight, self_attn.{q,k}_norm.weight,
+      mlp.{gate,up,down}_proj.weight (gate_proj = fc1/SiLU branch, up_proj = fc2),
+      input_layernorm.weight (norm1), post_attention_layernorm.weight (norm2).
+    """
     names = {"tok_emb.weight": "model.embed_tokens.weight", "final_norm.scale": "model.norm.weight"}
-    # TODO 5: add the 11 tensors of every layer, for example
-    # names["blocks.0.att.W_query.weight"] = "model.layers.0.self_attn.q_proj.weight"
+    # TODO 5: map all 11 tensors per layer i in range(n_layers), e.g.
+    # names[f"blocks.{i}.att.W_query.weight"] = f"model.layers.{i}.self_attn.q_proj.weight"
     return names

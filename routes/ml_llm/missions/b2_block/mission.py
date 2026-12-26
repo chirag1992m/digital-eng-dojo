@@ -2,21 +2,46 @@ META = dict(
     act=2, n=2, year=2023, title="The modern block", tag="RMSNorm, SwiGLU, QK-Norm",
     minutes=15, concepts=["rmsnorm", "silu", "qk_norm"], models="Llama 3 (without QK-Norm), Qwen3, OLMo 2, Gemma 3",
     brief="""
-Three replacements turn a GPT-2 block into a 2025 block:
+Three replacements turn a GPT-2 block into a modern Pre-Norm block: **RMSNorm**, **SwiGLU**, and **QK-Norm**.
 
-- **RMSNorm** instead of LayerNorm: no mean, no bias, one statistic less.
-- **SwiGLU** instead of GELU: two up-projections, one gates the other. The hidden size is 8/3 of the width instead of 4, so the parameter count stays the same.
-- **QK-Norm**: an RMSNorm on queries and keys, per head, just before the dot product.
+### Formulas
+
+```math
+Pre-Norm block:
+  x ──┬──► RMSNorm ──► Attn (+ QK-Norm) ──► (+) ──┬──► RMSNorm ──► SwiGLU ──► (+) ──► out
+      └───────────────────────────────────────┘    └───────────────────────────┘
+
+RMSNorm (compute in float32, cast back to x.dtype):
+  RMSNorm(x) = (x / √(mean(x²) + ε)) · γ               γ ∈ ℝ^d (starts at 1)
+
+SwiGLU (3 bias-free matrices: 3dh = 8d² ⇒ h = 8/3 · d for equal parameter count):
+  SiLU(z)    = z · σ(z) = z / (1 + e⁻ᶻ)
+  SwiGLU(x)  = (SiLU(x W_1) ⊙ (x W_2)) W_3
+
+QK-Norm (per-head RMSNorm on Q and K, never V):
+  q̂ = RMSNorm_q(q),   k̂ = RMSNorm_k(k)                 over head_dim
+  |(q̂ · k̂) / √d_h| ≤ √d_h                              when γ = 1 (prevents logit explosion)
+```
+
+### Precision & Shapes
+
+- `RMSNorm` must square in `float32` (`400²` overflows `float16`) and return `x.dtype` (multiplying `self.scale` before casting back to `x.dtype` here; note Qwen3's checkpoint multiplies `self.scale` after casting).
+- `FeedForward`: `fc1, fc2: (emb_dim → hidden_dim)`, `fc3: (hidden_dim → emb_dim)`, all `bias=False`.
+- `Attention`: `q_norm` and `k_norm` are **separate** `RMSNorm(head_dim)` modules applied after `split`, shape `(b, num_heads, t, head_dim)`.
 
 They are often listed together as if they did the same job. We add them one at a time, at a normal learning rate and at one that is 10× too high.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class RMSNorm(", note="Computes in float32, like yours."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class FeedForward(", note="SwiGLU with three linear layers."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class GroupedQueryAttention(", note="Look for q_norm and k_norm.")],
-    reads=[dict(t="The Big LLM Architecture Comparison, section 2.2: QK-Norm", u="https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison"),
-           dict(t="Gallery: QK-Norm", u="https://sebastianraschka.com/llm-architecture-gallery/qk-norm/"),
-           dict(t="GLU Variants Improve Transformer (Shazeer)", u="https://arxiv.org/abs/2002.05202"),
-           dict(t="Root Mean Square Layer Normalization", u="https://arxiv.org/abs/1910.07467")],
+    reads=[
+          dict(t='Root Mean Square Layer Normalization (Zhang & Sennrich, 2019 — RMSNorm)', u='https://arxiv.org/abs/1910.07467', paper=True),
+          dict(t='GLU Variants Improve Transformer (Shazeer, 2020 — SwiGLU)', u='https://arxiv.org/abs/2002.05202', paper=True),
+          dict(t='Query-Key Normalization for Transformers (Henry et al., 2020 — QK-Norm)', u='https://arxiv.org/abs/2010.04245', paper=True),
+          dict(t='Scaling Vision Transformers to 22 Billion Parameters (Dehghani et al., 2023 — QK-Norm at scale)', u='https://arxiv.org/abs/2302.05442', paper=True),
+          dict(t='The Big LLM Architecture Comparison, section 2.2: QK-Norm', u='https://magazine.sebastianraschka.com/p/the-big-llm-architecture-comparison'),
+          dict(t='Gallery: QK-Norm', u='https://sebastianraschka.com/llm-architecture-gallery/qk-norm/'),
+    ],
     hints=["`x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + eps) * scale`, computed on `x.float()`.",
            "SwiGLU: `fc3(F.silu(fc1(x)) * fc2(x))`.",
            "Create `RMSNorm(self.head_dim)` twice, and apply it after `split`. Then every head has unit-size queries, whatever the projection does."],

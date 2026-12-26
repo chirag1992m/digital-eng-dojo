@@ -2,21 +2,59 @@ META = dict(
     act=6, n=3, year=2023, title="Ninety-six hours ahead", tag="Time-series forecasting",
     minutes=20, concepts=[], models="PatchTST, TimesFM, Chronos, Moirai",
     brief="""
-A sensor has no vocabulary. Its values drift, and the next sensor uses another unit. Modern forecasters handle this with three simple steps: scale **every window by itself**, cut it into **patches**, and predict **quantiles** instead of one number.
+A sensor has no vocabulary. Its values drift, and the next sensor uses another unit. Modern forecasters handle this with three simple steps: scale **every window by itself** (RevIN), cut it into **right-aligned patches**, and predict **quantiles** instead of one number.
 
 Implement the scaling and its inverse, the patches, and the pinball loss.
+
+### Formula
+
+```math
+RevIN normalize (per window i):
+  μ_i = (1 / T) Σ_{t=0}^{T-1} x_{i,t}
+  σ_i = √( (1 / T) Σ_{t=0}^{T-1} (x_{i,t} − μ_i)² ) + ε     (unbiased=False; ε added outside √)
+  z_{i,t} = (x_{i,t} − μ_i) / σ_i
+
+RevIN denormalize:
+  ŷ = y · σ + μ                  (if y is 3-D (B, H, Q), unsqueeze μ, σ to (B, 1, 1))
+
+Right-aligned patching (length L, stride S):
+  n     = ⌊(T − L) / S⌋ + 1
+  start = T − (L + (n − 1) · S)  (drop oldest leftover steps 0 .. start − 1)
+  patch_k = x[:, start + k·S : start + k·S + L]
+
+Pinball (quantile) loss for quantile q ∈ (0, 1):
+  miss = target[..., None] − pred         (broadcast: (B, H, 1) − (B, H, Q) → (B, H, Q))
+  ρ_q(miss) = max( q · miss,  (q − 1) · miss )
+            = { q · |miss|       if target ≥ pred  (too low)
+              { (1 − q) · |miss| if target < pred  (too high)
+  loss = mean of ρ_q(miss) over (B, H, Q)
+```
+
+Why pinball loss finds the `q`-th quantile: setting the derivative of `E[ρ_q(Y − ŷ)]` to zero gives `−q · P(Y > ŷ) + (1 − q) · P(Y < ŷ) = 0`, which simplifies to `P(Y ≤ ŷ) = q`.
+
+### Shapes
+
+```math
+normalize(x, eps=1e-5):             x (B, T) → z (B, T), mean (B, 1), std (B, 1)
+denormalize(y, mean, std):          y (B, H) or (B, H, Q), mean/std (B, 1) → same shape as y
+make_patches(x, length, stride):    x (B, T) → (B, n, length)
+quantile_loss(pred, target, q):     pred (B, H, Q), target (B, H), quantiles (Q,) → scalar
+```
 
 Where people slip: 336 hours cut into patches of 50 leave 36 hours over. Drop them at the wrong end and the model never sees the last day and a half, which matters most.
 
 The data is ETTh1: two years of hourly readings from an electrical transformer in China (the machine, not the network). Two weeks in, four days out.
 """,
     refs=[],
-    reads=[dict(t="Code: the PatchTST backbone", u="https://github.com/yuqinie98/PatchTST/blob/main/PatchTST_supervised/layers/PatchTST_backbone.py"),
-           dict(t="Code: DLinear, the simple rival", u="https://github.com/cure-lab/LTSF-Linear/blob/main/models/DLinear.py"),
-           dict(t="A Time Series is Worth 64 Words (PatchTST)", u="https://arxiv.org/abs/2211.14730"),
-           dict(t="Are Transformers Effective for Time Series Forecasting?", u="https://arxiv.org/abs/2205.13504"),
-           dict(t="A decoder-only foundation model for time-series forecasting", u="https://arxiv.org/abs/2310.10688"),
-           dict(t="Chronos", u="https://arxiv.org/abs/2403.07815")],
+    reads=[
+          dict(t='Reversible Instance Normalization for Accurate Time-Series Forecasting (Kim et al., ICLR 2022 — RevIN)', u='https://openreview.net/forum?id=cGDAkQo1C0p', paper=True),
+          dict(t='A Time Series is Worth 64 Words: Long-term Forecasting with Transformers (Nie et al., 2022 — PatchTST)', u='https://arxiv.org/abs/2211.14730', paper=True),
+          dict(t='Are Transformers Effective for Time Series Forecasting? (Zeng et al., 2022 — DLinear)', u='https://arxiv.org/abs/2205.13504', paper=True),
+          dict(t='A Decoder-Only Foundation Model for Time-Series Forecasting (Das et al., 2023 — TimesFM)', u='https://arxiv.org/abs/2310.10688', paper=True),
+          dict(t='Chronos: Learning the Language of Time Series (Ansari et al., 2024)', u='https://arxiv.org/abs/2403.07815', paper=True),
+          dict(t='Code: the PatchTST backbone', u='https://github.com/yuqinie98/PatchTST/blob/main/PatchTST_supervised/layers/PatchTST_backbone.py'),
+          dict(t='Code: DLinear, the simple rival', u='https://github.com/cure-lab/LTSF-Linear/blob/main/models/DLinear.py'),
+    ],
     hints=["`mean(dim=1, keepdim=True)`, and `std(..., unbiased=False) + eps`. For a forecast `(b, h, q)` the two need one more axis at the end.",
            "`n = (t - length) // stride + 1` patches use `length + (n - 1) * stride` values. Start so that they end at the last one, then `unfold(1, length, stride)`.",
            "`miss = target[..., None] - pred`, then `torch.maximum(q * miss, (q - 1) * miss)`. One of the two is always the positive one."],

@@ -15,7 +15,8 @@ def token_logprobs(logits, tokens):
 
 
 def grpo_loss(logp, old_logp, advantages, gen_mask, clip=0.2):
-    """logp, old_logp, gen_mask: (b, t - 1). gen_mask is 1 for tokens the model generated."""
+    """logp, old_logp, gen_mask: (b, t - 1); advantages: (b,).
+    gen_mask is 1 for tokens the model generated and 0 for prompt/padding."""
     adv = advantages.detach().unsqueeze(1)
     ratio = torch.exp(logp - old_logp.detach())
     objective = torch.minimum(ratio * adv, ratio.clamp(1 - clip, 1 + clip) * adv)

@@ -10,20 +10,23 @@ class RMSNorm(nn.Module):
         self.scale = nn.Parameter(torch.ones(emb_dim))
 
     def forward(self, x):
-        # TODO 1: divide by the root mean square over the last dim, times self.scale.
-        # Compute in float32, return the dtype you were given.
+        """RMSNorm(x) = (x / sqrt(mean(x^2, dim=-1, keepdim=True) + eps)) * scale.
+        Square in float32 (avoids float16 overflow), multiply by self.scale, and cast back to x.dtype.
+        """
+        # TODO 1: divide by the root mean square over the last dim, multiply by self.scale, return x.dtype
         raise NotImplementedError
 
 
 class FeedForward(nn.Module):
-    """SwiGLU: one branch gates the other, elementwise."""
+    """SwiGLU: fc3(SiLU(fc1(x)) * fc2(x)), with three bias-free Linear layers."""
 
     def __init__(self, emb_dim, hidden_dim):
         super().__init__()
-        # TODO 2: fc1 and fc2 go up to hidden_dim, fc3 comes back down. No biases.
+        # TODO 2: fc1, fc2: emb_dim -> hidden_dim; fc3: hidden_dim -> emb_dim (all bias=False)
 
     def forward(self, x):
-        # TODO 3: SiLU on fc1, times fc2, then fc3
+        """x: (..., emb_dim) -> (..., emb_dim)."""
+        # TODO 3: F.silu(self.fc1(x)) * self.fc2(x), then self.fc3
         raise NotImplementedError
 
 
@@ -36,7 +39,7 @@ class Attention(nn.Module):
         self.W_value = nn.Linear(emb_dim, emb_dim, bias=False)
         self.out_proj = nn.Linear(emb_dim, emb_dim, bias=False)
         self.q_norm = self.k_norm = None
-        # TODO 4: with qk_norm, one RMSNorm for queries and one for keys. Over which size?
+        # TODO 4: if qk_norm, assign two separate RMSNorm(self.head_dim) modules to self.q_norm and self.k_norm
 
     def split(self, x):
         b, t, _ = x.shape
@@ -45,7 +48,7 @@ class Attention(nn.Module):
     def qk(self, x):
         """Queries and keys as they enter the dot product: (b, num_heads, t, head_dim)."""
         q, k = self.split(self.W_query(x)), self.split(self.W_key(x))
-        # TODO 5: normalise q and k, but not the values
+        # TODO 5: if self.q_norm is not None, apply self.q_norm(q) and self.k_norm(k) (leave V untouched)
         return q, k
 
     def forward(self, x):

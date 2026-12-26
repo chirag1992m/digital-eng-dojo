@@ -2,17 +2,47 @@ META = dict(
     act=5, n=2, year=2022, title="Let the intern draft", tag="Speculative decoding",
     minutes=20, concepts=["specdec"], models="Any served model; MTP heads in DeepSeek V3, GLM-4.5 and Qwen3-Next serve as built-in drafters",
     brief="""
-Decoding one token takes a full pass through the big model, and at batch size 1 that pass is mostly waiting. A small draft model guesses `k` tokens, the big one scores all of them in **one** pass, and you keep the prefix that survives.
+Decoding one token takes a full pass through the big model, and at batch size 1 that pass is mostly waiting on memory bandwidth. A small draft model guesses `k` tokens, the big target model scores all of them in **one** pass, and you keep the prefix that survives.
 
-The remarkable part: with the right accept and resample rule, the output has *exactly* the distribution of the big model. You write that rule. A tempting shortcut, resampling from the target after a rejection, is wrong, and the test measures how wrong.
+The remarkable part: with the right accept and resample rule, the output has *exactly* the distribution of the big model—never an approximation. A tempting shortcut, resampling from `p` after a rejection, is biased, and the tests measure how far off it is.
+
+### Formula
+
+```math
+1. Accept / reject rule for draft token t_i ~ q_i  (u_i ~ Uniform(0, 1)):
+   accept with prob min(1, p_i(t_i) / q_i(t_i))   ⇔   reject iff  u_i · q_i(t_i) ≥ p_i(t_i)
+
+2. Residual distribution on first rejection at position i:
+   r(x) = max(p(x) − q(x), 0) / Z,    Z = Σ_x max(p(x) − q(x), 0)
+   Guard: if Z == 0 (i.e. p == q), return p to avoid 0 / 0.
+
+3. Exactness proof (3 lines — why output x follows target p exactly):
+   P(accept x) = q(x) · min(1, p(x) / q(x)) = min(p(x), q(x))
+   P(reject)   = 1 − Σ_y min(p(y), q(y))    = Σ_y max(p(y) − q(y), 0) = Z
+   P(output x) = min(p(x), q(x)) + Z · (max(p(x) − q(x), 0) / Z) = p(x)
+
+4. Expected tokens emitted per target pass (acceptance rate α, draft length k):
+   E[tokens / round] = (1 − α^(k+1)) / (1 − α)     (ranges from 1 at α=0 to k+1 at α=1)
+```
+
+### Shapes & Why `k + 1` Target Distributions
+
+- `residual(p, q)`: `p`, `q` have shape `(vocab,)` → `(vocab,)`.
+- `verify(draft_tokens, draft_probs, target_probs, generator=None)`:
+  - `draft_tokens`: list of `k` ints sampled from `draft_probs`: `(k, vocab)`.
+  - `target_probs`: **`(k + 1, vocab)`** — the target model processes `k + 1` input tokens in one forward pass (the last accepted prefix token plus the `k` draft tokens). Rows `0 .. k - 1` verify the `k` drafts; row `k` gives **one free bonus token** if all `k` drafts survive.
+  - Pass `generator=generator` to both `torch.rand` and `torch.multinomial`.
 
 The experiment trains a 16-layer target and a small draft, then times real generation with your `verify` in the loop.
 
 There is no speculative decoding in Raschka's two repos. This mission follows Algorithm 1 of the Leviathan paper.
 """,
     refs=[],
-    reads=[dict(t="Fast Inference from Transformers via Speculative Decoding (Leviathan et al.)", u="https://arxiv.org/abs/2211.17192"),
-           dict(t="Gallery: multi-token prediction", u="https://sebastianraschka.com/llm-architecture-gallery/mtp/")],
+    reads=[
+          dict(t='Fast Inference from Transformers via Speculative Decoding (Leviathan et al., 2022)', u='https://arxiv.org/abs/2211.17192', paper=True),
+          dict(t='Accelerating Large Language Model Decoding with Speculative Sampling (Chen et al., 2023)', u='https://arxiv.org/abs/2302.01318', paper=True),
+          dict(t='Gallery: multi-token prediction', u='https://sebastianraschka.com/llm-architecture-gallery/mtp/'),
+    ],
     hints=["Accept token `t` if `u * q[t] < p[t]`. That equals `u < p/q` without dividing by a small number.",
            "After a rejection, the target has already had its chance to accept `t`. What is still missing from `p` is `max(p - q, 0)`: sample from that, renormalised, and stop the round.",
            "`target_probs` has k + 1 rows. If all k drafts survive, the last row gives one more token at no cost."],

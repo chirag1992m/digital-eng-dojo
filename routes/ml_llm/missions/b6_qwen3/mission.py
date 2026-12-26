@@ -2,24 +2,51 @@ META = dict(
     act=2, n=6, year=2025, title="Load a real one", tag="Qwen3 0.6B in your own code",
     minutes=30, concepts=["qk_norm", "gqa", "kv_cache"], models="Qwen3 0.6B to 32B, and most of the gallery with small changes",
     brief="""
-Everything in this act is one model: RMSNorm, SwiGLU, RoPE, GQA, a KV cache, plus QK-Norm. If your parts are right, published weights will run in them. If one detail is wrong, you get fluent garbage or plain garbage.
+Everything in this act is one real model: RMSNorm, SwiGLU, RoPE, GQA, a KV cache, plus QK-Norm. If your parts are right, published Hugging Face weights will run cleanly in them. If one detail is wrong, you get fluent garbage or plain garbage.
 
-Two pieces are missing: the attention `forward`, and the table that maps Hugging Face parameter names to yours.
+Two pieces are missing: `Attention.forward`, and `name_map(n_layers)` mapping Hugging Face checkpoint keys to yours.
 
-Three traps in this checkpoint:
+### Shapes & Dataflow (Qwen3 0.6B)
 
-- `head_dim` is 128, but `emb_dim / n_heads` is 64. The config sets it on its own.
-- QK-Norm comes **after** the split into heads and **before** RoPE.
-- The output head is **tied** to the token embedding, and the file has no `lm_head.weight`.
+```math
+d_model = 1024,  H = 16,  G = 8,  d_head = 128   (H · d_head = 2048 ≠ d_model!)
+
+x:            (b, T, 1024)
+Q:            (b, T, 2048) → (b, 16, T, 128) → q_norm → RoPE(offset)
+K:            (b, T, 1024) → (b,  8, T, 128) → k_norm → RoPE(offset) → cache
+V:            (b, T, 1024) → (b,  8, T, 128) ─────────────────────────► cache
+K, V expand:  (b, 16, T_total, 128)          via repeat_interleave(H // G, dim=1)
+SDPA context: (b, 16, T, 128) → (b, T, 2048) → out_proj → (b, T, 1024)
+SwiGLU:       (b, T, 1024) → (b, T, 3072) → (b, T, 1024)
+out_head:     tied to tok_emb.weight  (151,936 × 1024; no lm_head.weight in file)
+```
+
+### Why QK-Norm Must Precede RoPE
+
+```math
+RMSNorm scales each coordinate by a diagonal matrix Γ = diag(γ_1, ..., γ_{d_h}):
+  R_m (Γ x)  ≠  Γ (R_m x)    whenever γ_i ≠ γ_{i + d_h/2}
+Apply q_norm/k_norm AFTER splitting into heads and BEFORE apply_rope.
+```
+
+### Hugging Face Layer Suffixes (11 per layer `model.layers.{i}.*`)
+
+- Attention projections: `self_attn.q_proj.weight`, `self_attn.k_proj.weight`, `self_attn.v_proj.weight`, `self_attn.o_proj.weight`
+- QK-Norms: `self_attn.q_norm.weight`, `self_attn.k_norm.weight`
+- SwiGLU MLP: `mlp.gate_proj.weight` (SiLU branch), `mlp.up_proj.weight` (linear branch), `mlp.down_proj.weight`
+- Block norms: `input_layernorm.weight`, `post_attention_layernorm.weight`
 
 The experiment downloads Qwen3-0.6B-Base from Hugging Face (about 1.2 GB, once) and then does surgery on it.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class GroupedQueryAttention(", note="QK-Norm, then RoPE, then the expansion."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="def load_weights_into_qwen(", note="The name mapping, written out in full. Look here last."),
           dict(repo="LLMs-from-scratch", path="pkg/llms_from_scratch/qwen3.py", symbol="class TransformerBlock(", note="Pre-norm block.")],
-    reads=[dict(t="Understanding and Implementing Qwen3 From Scratch", u="https://magazine.sebastianraschka.com/p/qwen3-from-scratch"),
-           dict(t="Gallery: QK-Norm", u="https://sebastianraschka.com/llm-architecture-gallery/qk-norm/"),
-           dict(t="Gallery: Qwen3 0.6B", u="https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-0-6b/")],
+    reads=[
+          dict(t='Qwen3 Technical Report (Qwen Team, 2025)', u='https://arxiv.org/abs/2505.09388', paper=True),
+          dict(t='Understanding and Implementing Qwen3 From Scratch', u='https://magazine.sebastianraschka.com/p/qwen3-from-scratch'),
+          dict(t='Gallery: QK-Norm', u='https://sebastianraschka.com/llm-architecture-gallery/qk-norm/'),
+          dict(t='Gallery: Qwen3 0.6B', u='https://sebastianraschka.com/llm-architecture-gallery/models/qwen3-0-6b/'),
+    ],
     hints=["Order in `forward`: project, view into heads, transpose, `q_norm`/`k_norm`, `apply_rope(x, cos, sin, offset)`, cache, expand groups, attend, merge with `num_heads * head_dim`, `out_proj`.",
            "`offset` is the number of tokens already in the cache, **before** you append. Rotated keys go into the cache, so old keys never get rotated again.",
            "The Hugging Face names look like `model.layers.0.self_attn.q_proj.weight`, `...self_attn.q_norm.weight`, `...mlp.gate_proj.weight`, `...input_layernorm.weight`. In SwiGLU, `gate_proj` is the branch that goes through SiLU: `fc1` here."],

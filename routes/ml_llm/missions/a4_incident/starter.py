@@ -22,7 +22,9 @@ def evaluate(model, batches):
 
 
 def accumulate(model, micro_batches):
-    """Fills .grad with the gradient of one large batch, a piece at a time. Returns the mean loss."""
+    """Fills .grad with the mean gradient across micro_batches (matching one combined batch).
+    Returns the scalar mean loss across micro_batches (unscaled by 1/K).
+    """
     model.zero_grad(set_to_none=True)
     total = 0.0
     for x, y in micro_batches:

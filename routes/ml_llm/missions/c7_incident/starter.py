@@ -18,6 +18,7 @@ class MoEFeedForward(nn.Module):
         self.load = None       # share of token slots each expert received, sums to 1
 
     def forward(self, x):
+        """x: (b, t, dim) -> (b, t, dim). Updates self.aux_loss and self.load."""
         b, t, _ = x.shape
         x_flat = x.reshape(b * t, self.dim)
         scores = self.gate(x_flat)

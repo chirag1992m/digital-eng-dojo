@@ -53,6 +53,8 @@ for (const rid of fs.readdirSync(routesDir).sort()) {
             }
           }
           if (/undefined|NaN|Infinity/.test(s.say)) no(at, 'bad text');
+          if (/undefined|NaN|Infinity/.test(s.eq || '')) no(at, 'bad eq');
+          if (/undefined|NaN|Infinity/.test(s.dims || '')) no(at, 'bad dims');
         } catch (e) {
           no(at, e.message);
         }
