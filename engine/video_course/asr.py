@@ -108,10 +108,25 @@ def extract_wav_16k(video_path, wav_path):
 
 
 _FASTER_WHISPER_SCRIPT = r"""
-import json, sys
+import json, sys, wave
+import numpy as np
 from faster_whisper import WhisperModel
 
 wav_path, model_name, device, compute_type, lang = sys.argv[1:6]
+# Read 16 kHz PCM WAV directly into float32 numpy to avoid PyAV>=19 `metadata_errors` incompatibility in decode_audio()
+with wave.open(wav_path, "rb") as wf:
+    raw = wf.readframes(wf.getnframes())
+    sw = wf.getsampwidth()
+    ch = wf.getnchannels()
+if sw == 2:
+    audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+elif sw == 4:
+    audio = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+else:
+    audio = wav_path
+if isinstance(audio, np.ndarray) and ch > 1:
+    audio = audio.reshape(-1, ch).mean(axis=1)
+
 if device == "auto":
     try:
         import ctranslate2
@@ -125,7 +140,7 @@ model = WhisperModel(model_name, device=device, compute_type=compute_type)
 kwargs = {"vad_filter": True, "beam_size": 3}
 if lang:
     kwargs["language"] = lang
-segs_iter, info = model.transcribe(wav_path, **kwargs)
+segs_iter, info = model.transcribe(audio, **kwargs)
 out = []
 for s in segs_iter:
     txt = (s.text or "").strip()
@@ -162,7 +177,7 @@ def run_faster_whisper_subprocess(wav_path, asr_cfg, emit_cb=None):
 
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
-        raise RuntimeError(f"faster-whisper failed (code {r.returncode}): {r.stderr.strip()[-600:]}")
+        raise RuntimeError(f"faster-whisper failed (code {r.returncode}): {r.stderr.strip()[-1200:]}")
     lines = [ln for ln in r.stdout.strip().splitlines() if ln.strip()]
     if not lines:
         return []

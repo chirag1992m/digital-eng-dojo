@@ -18,7 +18,7 @@ import time
 
 from .asr import transcribe_video
 from .keyframes import analyze_keyframes_with_vlm, extract_deduped_keyframes
-from .providers import find_ffmpeg
+from .providers import find_ffmpeg, ytdlp_js_opts
 from .store import build_aligned_chunks
 from .synthesize import synthesize_study_guide
 
@@ -188,6 +188,7 @@ def download_single_video(
         "retries": 3,
         "fragment_retries": 3,
         "retry_sleep_functions": {"http": _polite_http_retry_sleep},
+        **ytdlp_js_opts(),
     }
     if ff:
         common["ffmpeg_location"] = ff
@@ -218,12 +219,35 @@ def download_single_video(
     meta_info = {}
     media_path = None
 
+    def _download_with_403_fallback(extract_meta=False):
+        opts = _media_dl_opts()
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                if extract_meta:
+                    return ydl.extract_info(video_url, download=True) or {}
+                ydl.download([video_url])
+                return {}
+        except Exception as exc:
+            if "403" not in str(exc):
+                raise
+            # Fallback to progressive single-stream MP4 if DASH stream returns HTTP 403
+            if emit_cb:
+                emit_cb("downloading", "HTTP 403 on split stream; retrying with progressive format…", 0.12)
+            fb_opts = {
+                **common,
+                "format": f"best[height<={height}][acodec!=none][vcodec!=none][ext=mp4]/18/best[acodec!=none][vcodec!=none]/best",
+            }
+            with yt_dlp.YoutubeDL(fb_opts) as ydl:
+                if extract_meta:
+                    return ydl.extract_info(video_url, download=True) or {}
+                ydl.download([video_url])
+                return {}
+
     # Single-request fast-path when subtitles aren't needed (or during 429 subtitle cooldown)
     if not want_subtitles:
         if emit_cb and skip_subtitles and asr_mode in ("smart_hybrid", "youtube_captions"):
             emit_cb("downloading", "Subtitle cooldown active (polite to YouTube); downloading media for local Whisper ASR…", 0.08)
-        with yt_dlp.YoutubeDL(_media_dl_opts()) as ydl:
-            meta_info = ydl.extract_info(video_url, download=True) or {}
+        meta_info = _download_with_403_fallback(extract_meta=True)
         media_path, _, _ = _find_downloaded_files(d, vid)
         return {
             "media_path": media_path,
@@ -286,8 +310,7 @@ def download_single_video(
     if need_video or (need_audio and need_media_for_asr) or need_media_for_asr:
         if not _pace(random.uniform(2.0, 4.0)):
             return _empty_result()
-        with yt_dlp.YoutubeDL(_media_dl_opts()) as ydl:
-            ydl.download([video_url])
+        _download_with_403_fallback(extract_meta=False)
         media_path, _, _ = _find_downloaded_files(d, vid)
 
     return {
