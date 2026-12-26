@@ -19,6 +19,7 @@ from engine.video_course.ingest import IngestionManager
 from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
 from engine.video_course.providers import extract_json_object, strip_thinking
+from engine.video_course.qa import build_qa_messages, stream_answer
 from engine.video_course.store import CustomRouteStore, build_aligned_chunks, merge_intervals, watched_seconds
 from engine.video_course.verify import heuristic_course_check, parse_youtube_playlist_url, verify_course_playlist
 
@@ -387,6 +388,72 @@ def test_ingestion_cleanup_and_resumability():
             mgr.shutdown()
 
 
+def test_qa_timestamp_window_and_spoiler_free():
+    """Verify Ask-the-Video injects current slide/speech, respects spoiler-free scope, and persists chat."""
+    with tempfile.TemporaryDirectory() as td:
+        store = CustomRouteStore(td)
+        pl = {
+            "playlist_id": "PL_QA",
+            "url": "https://www.youtube.com/playlist?list=PL_QA",
+            "title": "Deep Learning Foundations",
+            "channel": "Prof Z",
+            "videos": [
+                {"id": "dl1", "title": "1. Attention", "duration_s": 1200},
+                {"id": "dl2", "title": "2. RoPE", "duration_s": 1200},
+            ],
+        }
+        route = store.create_route(pl, {"verdict": "verified_course", "can_create": True})
+        rid = route["id"]
+        tr1 = [
+            {"start_s": 30, "end_s": 80, "text": "Scaled dot-product attention divides QK transpose by sqrt(d_k) to stabilize softmax gradients."},
+            {"start_s": 700, "end_s": 760, "text": "Multi-head latent attention compresses KV caches into a low-rank latent vector."},
+        ]
+        vis1 = [
+            {"t_s": 45, "end_s": 90, "kind": "equation", "title": "Attention Formula", "description": "Shows softmax(QK^T / sqrt(d_k)) V", "code_or_math": "softmax(QK^T / sqrt(d_k)) V"},
+        ]
+        guide1 = {
+            "tldr": "Covers attention and later MLA.",
+            "chapters": [
+                {"id": "ch1", "title": "Scaled Attention", "start_s": 0, "end_s": 300, "summary": "QK^T scaling"},
+                {"id": "ch2", "title": "MLA", "start_s": 650, "end_s": 1200, "summary": "Latent KV compression"},
+            ],
+            "concepts": [
+                {"name": "Scaled Dot-Product Attention", "summary": "Divides by sqrt(d_k)", "first_seen_s": 30, "timestamps": [30], "formula_or_code": "QK^T / sqrt(d_k)"},
+                {"name": "MLA", "summary": "Low-rank KV compression", "first_seen_s": 700, "timestamps": [700], "formula_or_code": ""},
+            ],
+            "checkpoints": [],
+            "quiz": {"mcq": [], "free_response": []},
+        }
+        store.save_transcript(rid, "dl1", tr1)
+        store.save_visuals(rid, "dl1", vis1)
+        store.save_study_guide(rid, "dl1", guide1)
+        store.index_video_chunks(rid, "dl1", 0, "1. Attention", build_aligned_chunks(tr1, vis1, guide1["chapters"]))
+        store.update_video_meta(rid, "dl1", {"has_study_guide": True, "concepts_preview": ["Scaled Dot-Product Attention"]})
+
+        # Spoiler-free at t=60s MUST include current equation slide and MUST NOT leak MLA from t=700s
+        msgs_early, srcs = build_qa_messages(store, rid, "Explain what is on screen and mention MLA", video_id="dl1", current_s=60, scope="up_to_now")
+        sys_txt = msgs_early[0]["content"]
+        assert "sqrt(d_k)" in sys_txt and "Attention Formula" in sys_txt
+        assert "Low-rank KV compression" not in sys_txt and "Multi-head latent attention" not in sys_txt
+        assert srcs
+
+        # Full-video scope DOES include MLA from t=700s
+        msgs_full, _ = build_qa_messages(store, rid, "How does MLA compress KV cache?", video_id="dl1", current_s=60, scope="video")
+        assert "Multi-head latent attention" in msgs_full[0]["content"]
+
+        # Streaming answer persists chat history
+        class StreamFakeClient:
+            def stream_chat(self, *a, **kw):
+                yield "Attention divides by sqrt(d_k) "
+                yield "as shown at [00:45]."
+
+        events = list(stream_answer(store, StreamFakeClient(), rid, "Why divide by sqrt(d_k)?", video_id="dl1", current_s=60, scope="up_to_now"))
+        assert any(e["t"] == "sources" for e in events)
+        assert any(e["t"] == "done" and "[00:45]" in e["answer"] for e in events)
+        hist = store.get_chat(rid, "dl1")
+        assert len(hist) == 2 and hist[1]["role"] == "assistant"
+
+
 def main():
     tests = [
         test_url_parsing,
@@ -395,6 +462,7 @@ def main():
         test_store_intervals_bookmarks_and_fts,
         test_vtt_and_keyframe_dedup,
         test_ingestion_cleanup_and_resumability,
+        test_qa_timestamp_window_and_spoiler_free,
         test_http_api_smoke,
     ]
     for fn in tests:
