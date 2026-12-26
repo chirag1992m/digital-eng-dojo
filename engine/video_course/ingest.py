@@ -11,6 +11,7 @@ Guarantees:
 import collections
 import glob
 import pathlib
+import random
 import shutil
 import threading
 import time
@@ -20,6 +21,28 @@ from .keyframes import analyze_keyframes_with_vlm, extract_deduped_keyframes
 from .providers import find_ffmpeg
 from .store import build_aligned_chunks
 from .synthesize import synthesize_study_guide
+
+
+SUBTITLE_429_COOLDOWN_S = 900.0  # 15 min circuit-breaker on YouTube's strict /api/timedtext endpoint
+MAX_429_AUTO_RETRIES = 2
+
+
+def is_rate_limit_error(err):
+    s = str(err or "").lower()
+    return ("429" in s) or ("too many requests" in s) or ("rate limit" in s)
+
+
+def compute_backoff_s(strike, base_s=30.0, cap_s=300.0, jitter=True):
+    """Exponential backoff with optional jitter: ~30s -> ~90s -> ~270s (capped at 300s)."""
+    s = max(1, int(strike))
+    raw = min(float(cap_s), float(base_s) * (3 ** (s - 1)))
+    if jitter:
+        raw = min(float(cap_s), raw * random.uniform(1.0, 1.25))
+    return round(raw, 1)
+
+
+def _polite_http_retry_sleep(n):
+    return min(60.0, 4.0 * (2 ** min(int(n), 4))) * random.uniform(0.9, 1.25)
 
 
 class _QuietLogger:
@@ -68,7 +91,7 @@ def _download_single_vtt(video_url, out_prefix, lang_code, is_auto, base_opts):
         "writeautomaticsub": bool(is_auto),
         "subtitleslangs": [lang_code],
         "subtitlesformat": "vtt/best",
-        "sleep_interval_subtitles": 2,
+        "sleep_interval_subtitles": 4,
         "outtmpl": f"{out_prefix}.%(ext)s",
     }
     try:
@@ -107,12 +130,29 @@ def _find_downloaded_files(tmp_dir, vid):
     return media, manual_vtt, auto_vtt
 
 
-def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, emit_cb=None, route_options=None):
-    """Download ONE video (plus optional captions/chapters) into `tmp_dir` using yt-dlp.
+def download_single_video(
+    video_url,
+    vid,
+    tmp_dir,
+    preset,
+    quality,
+    settings,
+    emit_cb=None,
+    route_options=None,
+    skip_subtitles=False,
+    wait_fn=None,
+):
+    """Download ONE video (plus optional captions/chapters) into `tmp_dir` politely using yt-dlp.
 
+    Politeness & resilience guarantees:
     - Passes bundled `imageio-ffmpeg` (or system `ffmpeg`) via `ffmpeg_location` so format merging works.
-    - Performs ONE metadata probe first and downloads at most ONE existing subtitle track, catching
-      YouTube HTTP 429 subtitle rate-limits cleanly so local `faster-whisper` ASR can take over.
+    - Uses yt-dlp built-in request pacing (`sleep_interval_requests`, jittered `sleep_interval`,
+      `concurrent_fragment_downloads=1`, exponential HTTP retry sleep).
+    - When subtitles aren't needed (or during subtitle 429 cooldown), downloads video + chapters in a
+      SINGLE yt-dlp request instead of probing twice.
+    - Otherwise probes once, waits politely before fetching at most ONE matching subtitle track, and
+      reports `subtitle_rate_limited=True` on HTTP 429 so the queue activates a 15-min subtitle cooldown
+      and seamlessly transcribes locally with `faster-whisper`.
     """
     import yt_dlp
 
@@ -141,48 +181,20 @@ def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, em
         "outtmpl": str(d / f"{vid}.%(ext)s"),
         "progress_hooks": [hook],
         "noplaylist": True,
+        "concurrent_fragment_downloads": 1,
+        "sleep_interval_requests": 1.5,
+        "sleep_interval": 3,
+        "max_sleep_interval": 8,
         "retries": 3,
         "fragment_retries": 3,
+        "retry_sleep_functions": {"http": _polite_http_retry_sleep},
     }
     if ff:
         common["ffmpeg_location"] = ff
     if browser:
         common["cookiesfrombrowser"] = (browser,)
 
-    # Step A: Single metadata-only probe (zero subtitle HTTP calls yet)
-    meta_info = {}
-    with yt_dlp.YoutubeDL({**common, "skip_download": True, "logger": _QuietLogger()}) as ydl:
-        meta_info = ydl.extract_info(video_url, download=False) or {}
-
-    manual_vtt = None
-    auto_vtt = None
-    lang_pref = (((settings or {}).get("asr") or {}).get("language") or "").strip() or "en"
-
-    # Only hit YouTube's subtitle endpoint when ASR strategy actually uses captions, and request at most 1 track
-    if asr_mode in ("smart_hybrid", "youtube_captions"):
-        man_lang = _pick_subtitle_lang(meta_info.get("subtitles"), lang_pref)
-        if man_lang:
-            manual_vtt, sub_err = _download_single_vtt(video_url, str(d / f"manual_{vid}"), man_lang, False, common)
-            if not manual_vtt and sub_err and emit_cb:
-                if "429" in sub_err:
-                    emit_cb("downloading", "YouTube rate-limited subtitles (HTTP 429); falling back to local audio transcription…", 0.1)
-
-        if not manual_vtt and asr_mode == "youtube_captions":
-            auto_lang = _pick_subtitle_lang(meta_info.get("automatic_captions"), lang_pref)
-            if auto_lang:
-                auto_vtt, sub_err = _download_single_vtt(video_url, str(d / f"auto_{vid}"), auto_lang, True, common)
-                if not auto_vtt and sub_err and emit_cb and "429" in sub_err:
-                    emit_cb("downloading", "YouTube rate-limited auto-captions (HTTP 429); downloading audio for local Whisper ASR…", 0.1)
-
-    # Step B: Download temporary media when required for vision or audio ASR (including 429 caption fallback)
-    need_media_for_asr = (
-        asr_mode in ("faster_whisper", "openai_audio")
-        or (asr_mode == "smart_hybrid" and not manual_vtt)
-        or (asr_mode == "youtube_captions" and not manual_vtt and not auto_vtt)
-    )
-
-    media_path = None
-    if need_video or (need_audio and need_media_for_asr) or need_media_for_asr:
+    def _media_dl_opts():
         dl_opts = {**common}
         if need_video:
             if ff:
@@ -197,7 +209,84 @@ def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, em
                 dl_opts["format"] = f"best[height<={height}][acodec!=none][vcodec!=none][ext=mp4]/best[height<={height}][acodec!=none][vcodec!=none]/best"
         else:
             dl_opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
-        with yt_dlp.YoutubeDL(dl_opts) as ydl:
+        return dl_opts
+
+    want_subtitles = (not skip_subtitles) and (asr_mode in ("smart_hybrid", "youtube_captions"))
+    manual_vtt = None
+    auto_vtt = None
+    subtitle_rate_limited = False
+    meta_info = {}
+    media_path = None
+
+    # Single-request fast-path when subtitles aren't needed (or during 429 subtitle cooldown)
+    if not want_subtitles:
+        if emit_cb and skip_subtitles and asr_mode in ("smart_hybrid", "youtube_captions"):
+            emit_cb("downloading", "Subtitle cooldown active (polite to YouTube); downloading media for local Whisper ASR…", 0.08)
+        with yt_dlp.YoutubeDL(_media_dl_opts()) as ydl:
+            meta_info = ydl.extract_info(video_url, download=True) or {}
+        media_path, _, _ = _find_downloaded_files(d, vid)
+        return {
+            "media_path": media_path,
+            "manual_vtt": None,
+            "auto_vtt": None,
+            "subtitle_rate_limited": False,
+            "duration_s": float(meta_info.get("duration") or 0),
+            "yt_chapters": meta_info.get("chapters") or [],
+        }
+
+    def _pace(sec):
+        if wait_fn is not None:
+            return bool(wait_fn(sec))
+        time.sleep(sec)
+        return True
+
+    def _empty_result():
+        return {
+            "media_path": None,
+            "manual_vtt": None,
+            "auto_vtt": None,
+            "subtitle_rate_limited": subtitle_rate_limited,
+            "duration_s": float(meta_info.get("duration") or 0),
+            "yt_chapters": meta_info.get("chapters") or [],
+        }
+
+    # Step A: Single metadata-only probe (zero subtitle HTTP calls yet)
+    with yt_dlp.YoutubeDL({**common, "skip_download": True, "logger": _QuietLogger()}) as ydl:
+        meta_info = ydl.extract_info(video_url, download=False) or {}
+
+    lang_pref = (((settings or {}).get("asr") or {}).get("language") or "").strip() or "en"
+    man_lang = _pick_subtitle_lang(meta_info.get("subtitles"), lang_pref)
+    if man_lang:
+        if not _pace(random.uniform(2.0, 4.0)):
+            return _empty_result()
+        manual_vtt, sub_err = _download_single_vtt(video_url, str(d / f"manual_{vid}"), man_lang, False, common)
+        if not manual_vtt and sub_err and is_rate_limit_error(sub_err):
+            subtitle_rate_limited = True
+            if emit_cb:
+                emit_cb("downloading", "YouTube rate-limited subtitles (HTTP 429) — cooling down subtitles & using local Whisper ASR…", 0.1)
+
+    if not manual_vtt and not subtitle_rate_limited and asr_mode == "youtube_captions":
+        auto_lang = _pick_subtitle_lang(meta_info.get("automatic_captions"), lang_pref)
+        if auto_lang:
+            if not _pace(random.uniform(2.5, 4.5)):
+                return _empty_result()
+            auto_vtt, sub_err = _download_single_vtt(video_url, str(d / f"auto_{vid}"), auto_lang, True, common)
+            if not auto_vtt and sub_err and is_rate_limit_error(sub_err):
+                subtitle_rate_limited = True
+                if emit_cb:
+                    emit_cb("downloading", "YouTube rate-limited auto-captions (HTTP 429) — downloading audio for local Whisper ASR…", 0.1)
+
+    # Step B: Download temporary media when required for vision or audio ASR (including 429 caption fallback)
+    need_media_for_asr = (
+        asr_mode in ("faster_whisper", "openai_audio")
+        or (asr_mode == "smart_hybrid" and not manual_vtt)
+        or (asr_mode == "youtube_captions" and not manual_vtt and not auto_vtt)
+    )
+
+    if need_video or (need_audio and need_media_for_asr) or need_media_for_asr:
+        if not _pace(random.uniform(2.0, 4.0)):
+            return _empty_result()
+        with yt_dlp.YoutubeDL(_media_dl_opts()) as ydl:
             ydl.download([video_url])
         media_path, _, _ = _find_downloaded_files(d, vid)
 
@@ -205,6 +294,7 @@ def download_single_video(video_url, vid, tmp_dir, preset, quality, settings, em
         "media_path": media_path,
         "manual_vtt": manual_vtt,
         "auto_vtt": auto_vtt,
+        "subtitle_rate_limited": subtitle_rate_limited,
         "duration_s": float(meta_info.get("duration") or 0),
         "yt_chapters": meta_info.get("chapters") or [],
     }
@@ -243,8 +333,27 @@ class IngestionManager:
         self._current = None  # {"rid", "vid", "stage", "detail", "frac"}
         self._streams = {}  # rid -> _RouteStream
         self._stop_all = False
+        self._subtitle_cooldown_until = 0.0
+        self._rate_limit_strikes = 0
         self._worker = threading.Thread(target=self._run_loop, daemon=True)
         self._worker.start()
+
+    def _interruptible_wait(self, seconds):
+        """Sleep up to `seconds`, waking immediately if paused, cancelled, or shutting down."""
+        deadline = time.time() + max(0.0, float(seconds))
+        with self.lock:
+            while not self._stop_all and not self._cancel_current and not self._global_pause:
+                rem = deadline - time.time()
+                if rem <= 0:
+                    return True
+                self._cond.wait(timeout=min(rem, 1.0))
+        return False
+
+    def subtitle_cooldown_active(self):
+        return time.time() < self._subtitle_cooldown_until
+
+    def trigger_subtitle_cooldown(self, duration_s=SUBTITLE_429_COOLDOWN_S):
+        self._subtitle_cooldown_until = max(self._subtitle_cooldown_until, time.time() + float(duration_s))
 
     def stream_for(self, rid):
         with self.lock:
@@ -362,21 +471,44 @@ class IngestionManager:
             if job is None:
                 return
             rid, vid = job["rid"], job["vid"]
+            retries = int(job.get("retries", 0))
+            hit_429 = False
             try:
                 self.process_one_video(rid, vid, force=job["force"], resynth_only=job["resynth_only"])
-            except Exception:
-                pass
+                self._rate_limit_strikes = 0
+            except Exception as exc:
+                if is_rate_limit_error(exc) and retries < MAX_429_AUTO_RETRIES and not self._stop_all and not self._cancel_current:
+                    hit_429 = True
+                    self._rate_limit_strikes += 1
+                    wait_s = compute_backoff_s(self._rate_limit_strikes)
+                    self.trigger_subtitle_cooldown()
+                    if self.store.has_route(rid):
+                        detail = f"Rate-limited by YouTube (HTTP 429) — politely backing off for {int(round(wait_s))}s before retry {retries + 1}/{MAX_429_AUTO_RETRIES}…"
+                        self.store.update_video_meta(rid, vid, {"status": "downloading", "stage_detail": detail, "error": None})
+                        self._emit(rid, {"t": "progress", "video_id": vid, "stage": "downloading", "detail": detail, "frac": None})
+                    if self._interruptible_wait(wait_s):
+                        with self.lock:
+                            self._queue.appendleft({**job, "retries": retries + 1})
             finally:
                 with self.lock:
                     self._current = None
                 if self.store.has_route(rid):
                     self._emit(rid, {"t": "queue", "state": self.queue_state(rid), "summary": self.store.route_summary(rid)})
 
-            # Polite delay between sequential YouTube downloads
+            # Polite jittered delay between sequential YouTube downloads (interruptible on pause/stop)
             settings = self.store.get_settings()
-            delay = max(0.0, float(((settings.get("processing") or {}).get("delay_between_videos_s", 3))))
-            if delay > 0 and not job["resynth_only"] and not self._stop_all:
-                time.sleep(min(delay, 30.0))
+            base_delay = max(0.0, float(((settings.get("processing") or {}).get("delay_between_videos_s", 8))))
+            has_more = bool(self._queue)
+            if base_delay > 0 and has_more and not hit_429 and not job["resynth_only"] and not self._stop_all:
+                jittered = min(60.0, base_delay * random.uniform(0.75, 1.35))
+                if self.store.has_route(rid):
+                    self._emit(rid, {
+                        "t": "queue",
+                        "state": self.queue_state(rid),
+                        "summary": self.store.route_summary(rid),
+                        "pacing_s": round(jittered, 1),
+                    })
+                self._interruptible_wait(jittered)
 
     def process_one_video(self, rid, vid, force=False, resynth_only=False):
         """Process a single video end-to-end and ALWAYS delete its ephemeral `.tmp/<vid>/` folder."""
@@ -423,6 +555,8 @@ class IngestionManager:
                 dl_kwargs = {"emit_cb": emit_stage}
                 if self.downloader is download_single_video:
                     dl_kwargs["route_options"] = route_opts
+                    dl_kwargs["skip_subtitles"] = self.subtitle_cooldown_active()
+                    dl_kwargs["wait_fn"] = self._interruptible_wait
                 dl = self.downloader(
                     meta["url"],
                     vid,
@@ -432,6 +566,8 @@ class IngestionManager:
                     settings,
                     **dl_kwargs,
                 )
+                if dl.get("subtitle_rate_limited"):
+                    self.trigger_subtitle_cooldown()
                 if dl.get("duration_s"):
                     meta["duration_s"] = dl["duration_s"]
                 if dl.get("yt_chapters"):
