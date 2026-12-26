@@ -18,6 +18,7 @@ from engine.video_course.asr import parse_vtt
 from engine.video_course.ingest import IngestionManager
 from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
+from engine.video_course.model_presets import MODEL_PRESETS, build_settings_patch, recommend_preset
 from engine.video_course.providers import extract_json_object, strip_thinking
 from engine.video_course.qa import build_qa_messages, generate_extra_practice_questions, grade_free_response, stream_answer
 from engine.video_course.store import CustomRouteStore, build_aligned_chunks, merge_intervals, watched_seconds
@@ -582,6 +583,20 @@ def test_sync_resynth_and_portable_bundle():
         assert hits and "virtual memory" in hits[0]["combined_text"]
 
 
+def test_model_presets_and_settings_patch():
+    assert recommend_preset({"vram_gb": None}) == "compact"
+    assert recommend_preset({"vram_gb": 8.0}) == "compact"
+    assert recommend_preset({"vram_gb": 12.0}) == "balanced"
+    assert recommend_preset({"vram_gb": 24.0}) == "pro"
+    for name, p in MODEL_PRESETS.items():
+        assert p["llm"]["hf_repo"] and p["llm"]["gguf_file"].endswith(".gguf")
+        assert p["llm"]["mmproj_file"].endswith(".gguf")
+
+    patch = build_settings_patch("/tmp/m.gguf", "/tmp/mmproj.gguf", 16384, 99, "large-v3-turbo", embed_gguf_path="/tmp/emb.gguf")
+    assert patch["llm"]["mode"] == "managed" and patch["vision"]["mode"] == "same_as_llm"
+    assert patch["embeddings"]["mode"] == "managed" and patch["asr"]["mode"] == "smart_hybrid"
+
+
 def main():
     tests = [
         test_url_parsing,
@@ -593,6 +608,7 @@ def main():
         test_qa_timestamp_window_and_spoiler_free,
         test_checkpoints_quizzes_and_feynman_grading,
         test_sync_resynth_and_portable_bundle,
+        test_model_presets_and_settings_patch,
         test_http_api_smoke,
     ]
     for fn in tests:

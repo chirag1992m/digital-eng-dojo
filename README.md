@@ -46,7 +46,10 @@ tables (TabPFN), 3D point clouds and weather forecasting. Every act includes a r
 Turn any verified YouTube course playlist into a local, interactive course route right from the homepage (**+ Make your own route**):
 
     uv sync --extra video
+    uv run python tools/setup_models.py          # downloads local GGUF + mmproj + Whisper for your GPU & writes settings.json
     uv run serve.py
+
+Use `uv run python tools/setup_models.py --list` to inspect the hardware-tiered presets (`compact` / `balanced` / `pro`) or `--status` to check readiness. Models are downloaded to your local Hugging Face cache (never tracked in git); you can also skip `setup_models.py` and point **Local models** at an existing `Ollama` / `vLLM` / `llama-server` endpoint or an `--hf-repo` downloaded on first use.
 
 - **Course Verification Gate**: validates the playlist is a genuine multi-lecture educational course (blocking random videos, Shorts, music playlists, and vlogs, while auto-flagging trailers/promos before downloading anything).
 - **Sequential Local Multimodal Processing (Zero Video Retention)**: downloads one video at a time to a temporary folder, transcribes via Smart Hybrid ASR (creator manual captions when available, otherwise isolated local `faster-whisper`), analyzes deduplicated scene-change keyframes with a local Vision-Language Model, synthesizes chapters/concepts/checkpoints/quizzes with a local LLM (managed `llama-server` auto-start/stop or external Ollama/vLLM/OpenAI-compatible server), indexes into local SQLite FTS5, and immediately deletes all raw video/audio.

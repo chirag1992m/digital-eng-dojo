@@ -225,7 +225,7 @@ window.Course=(()=>{
 
       const asr=s.asr||{},pr=s.processing||{};
       $('.modal-body',bg).innerHTML=`${pre}
-        <p class="sm">Single-GPU friendly: managed <code>llama-server</code> instances auto-start on demand, swap cleanly when Vision and Overall LLM use different models, auto-stop when idle, and yield VRAM before PyTorch lab runs.</p>
+        <p class="sm">Single-GPU friendly: managed <code>llama-server</code> instances auto-start on demand, swap cleanly when Vision and Overall LLM use different models, auto-stop when idle, and yield VRAM before PyTorch lab runs. To download &amp; auto-configure recommended local models upfront, run <code>uv run python tools/setup_models.py</code> (or <code>--list</code>).</p>
         ${slotCard('llm','Overall LLM','Verification, chapters, quizzes, and Ask-the-Video Q&A',[['managed','Managed llama-server (auto-start/stop)'],['external','External OpenAI-compatible URL']])}
         ${slotCard('vision','Vision Model (VLM)','Reads slides, code, diagrams, and whiteboards from keyframes',[['same_as_llm','Same multimodal server as Overall LLM'],['managed','Separate managed llama-server'],['external','External OpenAI-compatible Vision URL'],['disabled','Disabled (audio + transcript only)']])}
         <section class="cfg-card">
