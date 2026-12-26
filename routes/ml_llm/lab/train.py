@@ -3,13 +3,33 @@ import torch
 import torch.nn.functional as F
 
 
+_BF16_CUDA = None
+
+
+def _cuda_bf16():
+    global _BF16_CUDA
+    if _BF16_CUDA is None:
+        _BF16_CUDA = bool(torch.cuda.is_available() and torch.cuda.is_bf16_supported())
+    return _BF16_CUDA
+
+
 def autocast(device):
-    return torch.autocast("cuda", dtype=torch.bfloat16) if str(device).startswith("cuda") else contextlib.nullcontext()
+    d = str(device)
+    if d.startswith("cuda") and _cuda_bf16():
+        return torch.autocast("cuda", dtype=torch.bfloat16)
+    if d.startswith("xpu") and hasattr(torch, "xpu") and torch.xpu.is_available():
+        return torch.autocast("xpu", dtype=torch.bfloat16)
+    return contextlib.nullcontext()
 
 
 def sync(device):
-    if str(device).startswith("cuda"):
-        torch.cuda.synchronize()
+    d = str(device)
+    if d.startswith("cuda") and torch.cuda.is_available():
+        torch.cuda.synchronize(d)
+    elif d.startswith("mps") and hasattr(torch, "mps") and torch.backends.mps.is_available():
+        torch.mps.synchronize()
+    elif d.startswith("xpu") and hasattr(torch, "xpu") and torch.xpu.is_available():
+        torch.xpu.synchronize()
 
 
 def lm_loss(model, x, y):

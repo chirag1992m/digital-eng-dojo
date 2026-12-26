@@ -21,7 +21,7 @@ def run(m, lab):
     path, tj = fetch(REPO, "model.safetensors", lab), fetch(REPO, "tokenizer.json", lab)
     lab.status("Loading 0.6B weights into your class")
     tok = Tokenizer.from_file(str(tj)).compile()
-    dt = torch.float32 if lab.device == "cpu" else torch.bfloat16
+    dt = torch.bfloat16 if lab.device_info.get("bf16") else (torch.float16 if lab.device != "cpu" else torch.float32)
     with torch.device(lab.device):
         net = m.Qwen3(m.QWEN3_06B).to(dt).eval()
     file = read_safetensors(path)
@@ -58,7 +58,8 @@ def run(m, lab):
     gen(8, True)
     lab.text("Greedy continuation from your implementation", tok.decode(gen(90, True)[0].tolist()))
     lab.chart("tps", "Time for one more token", "tokens already in the context", "milliseconds", logx=True)
-    for n in (128, 512, 1024, 2048, 3500):
+    ctx_lens = (128, 512, 1024) if lab.device == "cpu" else (128, 512, 1024, 2048, 3500)
+    for n in ctx_lens:
         for name, c in (("KV cache", True), ("recompute everything", False)):
             best = 1e9
             with torch.inference_mode():

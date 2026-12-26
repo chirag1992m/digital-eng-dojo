@@ -2,7 +2,7 @@
     python tools/build_data.py <folder with the clones> [slugs.txt]     needs pyyaml"""
 import json, pathlib, re, subprocess, sys
 import yaml
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(__file__).resolve().parent.parent / "routes" / "ml_llm"
 R = pathlib.Path(sys.argv[1])
 slugs = set(open(sys.argv[2]).read().split()) if len(sys.argv) > 2 else None
 

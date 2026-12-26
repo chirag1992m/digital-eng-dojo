@@ -48,14 +48,32 @@ structures & algorithms (DSA)**, **operating systems**, and **system design**.
 
 ## Layout
 
-- `missions/<id>/`: `mission.py` (text), `starter.py`, `solution.py`, `tests.py`, `experiment.py`
-- `workspace/`: your files, progress, saved experiment runs (`runs/`), and downloads. Delete `<id>.py` or use Start over to reset a mission.
-- `lab/`: the small GPT host, training loop and data (`lab/beyond.py` for act 6, `lab/race.py` for the race). `web/`: the page.
-- `web/explain.js`: the animation engine. `web/lessons-*.js`: one animated lesson per mission.
-- `tools/check_lessons.mjs`: for authors. Every lesson must compute and draw for all settings, and match the code it highlights.
-- `tools/check.py`: for authors. Starters must fail, solutions must pass, experiments must answer every prediction.
-- `tools/build_snapshots.py`: for authors. Captures reference GPU run snapshots into `data/snapshots.json` for Curriculum mode.
-- `tools/build_data.py <clones> <slugs.txt>`: rebuilds the code excerpts and the gallery data.
+The game/curriculum engine and progress store are route-agnostic and live outside any individual route, so new routes drop in
+under `routes/<id>/` without touching the server or frontend:
+
+- `engine/`: route-agnostic core (`routes.py` discovery registry, `progress.py` scoring/workspace/curriculum state, `runner.py`
+  job & warm-worker pool, `worker.py` universal test/experiment runner, `harness.py` runtime-agnostic `Lab` & metrics).
+- `serve.py`: thin local HTTP/SSE server wired to `engine/`.
+- `routes/<id>/`: self-contained route plugin:
+  - `route.py`: `ROUTE` metadata (id, title, acts, ranks, concept names, runtime profile `"torch"` or `"python"`, lesson bundles).
+  - `missions/<mid>/`: `mission.py` (text), `starter.py`, `solution.py`, `tests.py`, `experiment.py`
+  - `lessons/*.js`: animated lesson bundles loaded on demand for that route.
+  - `data/`: optional `refs.json`, `gallery.json`, `snapshots.json`.
+  - `lab/`: route-specific helper libraries (e.g. `routes/ml_llm/lab/` for GPT host, training loop, Act 6, and race helpers).
+- `web/`: route hub homepage (`#`), game & curriculum views (`app.js`), animation engine (`explain.js`), charts (`charts.js`).
+- `workspace/`: your files, progress (`progress.json`, `curriculum.json`), saved experiment runs (`runs/`), and downloads.
+  Delete `<id>.py` or use **Start over** to reset a mission, or use **Reset progress** on a route's Curriculum page to clear
+  watched lessons.
+- `tools/check_lessons.mjs`: for authors. Checks every route's lessons compute and draw for all settings and match highlighted code.
+- `tools/check.py`: for authors. Verifies starters fail, solutions pass, and experiments answer every prediction (supports `--route <id>`).
+- `tools/build_snapshots.py`: for authors. Captures reference run snapshots into `routes/<id>/data/snapshots.json`.
+- `tools/build_data.py <clones> <slugs.txt>`: rebuilds `routes/ml_llm/data/` code excerpts and gallery data.
+
+### Adding a new route
+
+Create `routes/<new_id>/` with a `route.py` exporting a `ROUTE` dict (see `routes/ml_llm/route.py`), add mission directories
+under `routes/<new_id>/missions/`, and add any animated lesson bundles under `routes/<new_id>/lessons/`. Pure-Python routes
+(`"runtime": "python"`) run without importing PyTorch. On restart, the new route automatically appears as a card on the homepage.
 
 Code references in Acts 1–5 come from Sebastian Raschka's repositories. His repositories do not cover act 6 or some newer
 missions, which link to the papers and public code instead. See `THIRD_PARTY.md` and `LICENSE`.

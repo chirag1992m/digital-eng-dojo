@@ -55,11 +55,11 @@ def run(m, lab, dim=128):
 
     def tick(s, l):
         lab.status("Training on random tables. No table is ever seen twice.", 0.9 * s / steps)
-        st = torch.random.get_rng_state(), torch.cuda.get_rng_state() if d == "cuda" else None
+        st = torch.random.get_rng_state(), torch.cuda.get_rng_state(d) if lab.is_cuda else None
         lab.point("train", "transformer", s, score(64))
         torch.random.set_rng_state(st[0])
         if st[1] is not None:
-            torch.cuda.set_rng_state(st[1])
+            torch.cuda.set_rng_state(st[1], d)
     steps = lab.steps(4000)
     fit(net.parameters(), loss, steps, d, lr=1e-3, wd=0.01, on_step=tick)
 

@@ -33,7 +33,7 @@ def run(m, lab, finetune=4):
     lab.seed(1)
     lab.status("Running the toy planet", 0.0)
     test = planet.run(64, LEAD + 1)
-    train = torch.cat([planet.run(128, 32) for _ in range(8 if d == "cuda" else 2)])
+    train = torch.cat([planet.run(128, 32) for _ in range(8 if lab.is_cuda else 2)])
     rmse = lambda p, t: m.weighted_mse(p, t).sqrt().item()
     flat = lambda x, p: F.pad(x, (p, p, p, p))
 

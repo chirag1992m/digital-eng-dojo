@@ -23,7 +23,7 @@ def run(m, lab, field="everyone"):
         return cache[mission][0]
 
     rivals = {"everyone": R.RIVALS, "me and mini Llama 3": [r for r in R.RIVALS if r[0] == "mini Llama 3"], "only me": []}[field]
-    secs = SECONDS if lab.device == "cuda" else 15
+    secs = SECONDS if lab.is_cuda else 15
     lab.chart("val", f"Validation loss, {secs} seconds of training", "seconds on the clock", "nats per character")
     lab.chart("cost", "Loss against cache", "cache, bytes per token", "final loss", kind="scatter")
     lab.chart("steps", "Steps that fit into the time", "", "steps", kind="bar")
