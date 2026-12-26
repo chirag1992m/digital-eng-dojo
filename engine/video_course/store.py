@@ -67,7 +67,7 @@ DEFAULT_SETTINGS = {
     "processing": {
         "video_quality": "480p",  # "480p" | "720p"
         "keep_thumbnails": False,
-        "delay_between_videos_s": 3,
+        "delay_between_videos_s": 8,
         "scene_threshold": 0.25,
         "min_frame_gap_s": 10,
         "max_frame_gap_s": 55,
