@@ -55,15 +55,20 @@ def extract_deduped_keyframes(
         f"*(gt(scene,{float(scene_threshold):.2f})+gte(t-prev_selected_t,{float(max_gap_s):.1f}))',"
         "scale='min(1280,iw)':-2,showinfo"
     )
-    cmd = [
-        ff, "-y", "-hide_banner",
-        "-i", str(video_path),
-        "-vf", sel,
-        "-vsync", "vfr",
-        "-q:v", "4",
-        out_pattern,
-    ]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    def _run_extract(vfr_flag):
+        cmd = [
+            ff, "-y", "-hide_banner",
+            "-i", str(video_path),
+            "-vf", sel,
+            vfr_flag, "vfr",
+            "-q:v", "4",
+            out_pattern,
+        ]
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+
+    r = _run_extract("-fps_mode")
+    if r.returncode != 0 and "Unrecognized option 'fps_mode'" in (r.stderr or ""):
+        r = _run_extract("-vsync")
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg keyframe extraction failed: {r.stderr.strip()[-500:]}")
 
