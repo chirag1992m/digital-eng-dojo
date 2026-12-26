@@ -17,6 +17,52 @@ window.Course=(()=>{
     const h=Math.floor(s/3600),m=Math.round((s%3600)/60);
     return h?`${h}h ${m}m`:`${Math.max(1,m)} min`;
   }
+  function parseTsStr(str){
+    const p=String(str).split(':').map(Number);
+    if(p.length===3)return p[0]*3600+p[1]*60+p[2];
+    if(p.length===2)return p[0]*60+p[1];
+    return 0;
+  }
+  /* Render markdown and turn [MM:SS], [H:MM:SS], and [V# MM:SS] citations into clickable jump pills */
+  function renderAnswerMd(text){
+    let html=ctx.md(text||'');
+    html=html.replace(/\[V(\d+)\s+(\d{1,2}:\d{2}(?::\d{2})?)\]/g,(_,vn,ts)=>{
+      const sec=parseTsStr(ts);
+      return`<button type="button" class="ts-pill cite" data-cite-v="${Number(vn)-1}" data-seek="${sec}">V${vn} ${ts}</button>`;
+    });
+    html=html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g,(_,ts)=>{
+      const sec=parseTsStr(ts);
+      return`<button type="button" class="ts-pill cite" data-seek="${sec}">${ts}</button>`;
+    });
+    return html;
+  }
+  /* Read SSE stream from a POST fetch (preserves X-Lab CSRF header) */
+  async function streamPost(path,body,onEvent){
+    const r=await fetch('/api/'+path,{
+      method:'POST',
+      headers:{'X-Lab':'1','Content-Type':'application/json'},
+      body:JSON.stringify(body),
+    });
+    if(!r.ok){
+      let msg=String(r.status);
+      try{const j=await r.json();msg=j.error||msg}catch(_){}
+      throw new Error(msg);
+    }
+    const reader=r.body.getReader(),dec=new TextDecoder();
+    let buf='';
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const parts=buf.split('\n\n');
+      buf=parts.pop()||'';
+      for(const part of parts){
+        const line=part.split('\n').find(l=>l.startsWith('data:'));
+        if(!line)continue;
+        try{onEvent(JSON.parse(line.slice(5).trim()))}catch(_){}
+      }
+    }
+  }
   function statusBadge(st){
     const map={
       ready:['ok','Ready'],
@@ -413,6 +459,7 @@ window.Course=(()=>{
         <p class="lead">${ctx.esc(R.tagline||R.channel||'')} · ${S.total_videos} lessons · ${fmtDur(S.total_duration_s)}${R.verification?.coherence_score?` · Verified course (${R.verification.coherence_score}/100)`:''}</p>
         <div class="row" style="margin-bottom:14px">
           ${res?`<button class="go" id="c-resume">${res.resume_s>5?`Continue at ${fmtTs(res.resume_s)}`:'Start'}: ${ctx.esc(res.title)}</button>`:''}
+          <button type="button" id="c-ask">Ask the course</button>
           ${R.playlist_url?`<a class="sm" href="${ctx.esc(R.playlist_url)}" target="_blank" rel="noopener">Open playlist on YouTube ↗</a>`:''}
         </div>
         <div id="c-queue" class="queue-box" hidden></div>
@@ -441,6 +488,7 @@ window.Course=(()=>{
       $('#th').onclick=ctx.theme;
       $('#c-models').onclick=openSettings;
       if($('#c-resume'))$('#c-resume').onclick=()=>location.hash=`course/${rid}/v/${res.video_id}`;
+      if($('#c-ask'))$('#c-ask').onclick=()=>openAskCourseModal(rid,R,V);
       $$('[data-vid]').forEach(b=>b.onclick=()=>location.hash=`course/${rid}/v/${b.dataset.vid}`);
       $$('[data-prio]').forEach(b=>b.onclick=async e=>{
         e.stopPropagation();
@@ -482,9 +530,56 @@ window.Course=(()=>{
     return{leave(){alive=false;es?.close();es=null}};
   }
 
+  /* ---- 4b. Ask-the-Course Modal (course-wide RAG across all processed lectures) ---- */
+  function openAskCourseModal(rid,route,videos){
+    const encR=encodeURIComponent(rid);
+    let busy=false,msgs=[];
+    openModal(`Ask the Course — ${route.title}`,`<div class="col">
+      <p class="sm">Searches across all processed lectures in this playlist. Click any <code>[V# MM:SS]</code> citation to jump straight to that lecture and timestamp.</p>
+      <div class="row" style="gap:6px">
+        <button type="button" class="sm chip-btn" data-cq="What are the core themes and progression across this course?">Course progression</button>
+        <button type="button" class="sm chip-btn" data-cq="Compare the key concepts taught so far across the lectures.">Compare key concepts</button>
+      </div>
+      <div id="cq-log" class="chat-log" style="max-height:46vh"></div>
+      <form id="cq-form" class="row"><input type="text" id="cq-in" style="flex:1" placeholder="Ask anything across the playlist…"><button type="submit" class="go" id="cq-go">Ask</button></form>
+    </div>`,bg=>{
+      const bindCites=()=>{
+        $$('[data-seek]',$('#cq-log',bg)).forEach(b=>b.onclick=()=>{
+          const vi=b.dataset.citeV!=null?+b.dataset.citeV:0;
+          const target=videos[vi]||videos[0];
+          if(!target)return;
+          closeModal();
+          location.hash=`course/${rid}/v/${target.id}?t=${Math.floor(+b.dataset.seek||0)}`;
+        });
+      };
+      const draw=()=>{
+        $('#cq-log',bg).innerHTML=msgs.length?msgs.map(m=>`<div class="chat-msg ${m.role}"><div class="sm"><b>${m.role==='user'?'You':'Course Tutor'}</b></div><div>${m.role==='user'?ctx.esc(m.content):renderAnswerMd(m.content)}</div></div>`).join(''):'<p class="sm">Ask a question to search across all processed lectures.</p>';
+        bindCites();
+        const lg=$('#cq-log',bg);lg.scrollTop=lg.scrollHeight;
+      };
+      const ask=async q=>{
+        if(busy||!q.trim())return;
+        busy=true;$('#cq-go',bg).disabled=true;
+        msgs.push({role:'user',content:q},{role:'assistant',content:'Thinking…'});
+        draw();
+        let acc='';
+        try{
+          await streamPost(`custom-routes/${encR}/ask`,{question:q,scope:'course'},ev=>{
+            if(ev.t==='delta'){acc+=ev.text;msgs[msgs.length-1].content=acc;draw()}
+            else if(ev.t==='error'){msgs[msgs.length-1].content='Error: '+ev.error;draw()}
+          });
+        }catch(err){msgs[msgs.length-1].content='Error: '+err.message;draw()}
+        busy=false;$('#cq-go',bg).disabled=false;
+      };
+      $('#cq-form',bg).onsubmit=e=>{e.preventDefault();const inp=$('#cq-in',bg);const q=inp.value;inp.value='';ask(q)};
+      $$('[data-cq]',bg).forEach(b=>b.onclick=()=>ask(b.dataset.cq));
+      draw();
+    });
+  }
+
   /* ---- 5. Interactive Video Dojo (#course/<rid>/v/<vid>) ---- */
-  function videoDojo(rid,vid){
-    let alive=true,player=null,pollTimer=null,es=null,lastTickS=null,lastDur=0,curTime=0,vp=null,meta=null,routeData=null,vdata=null,selectedConcept=null;
+  function videoDojo(rid,vid,startOverride=null){
+    let alive=true,player=null,pollTimer=null,es=null,lastTickS=null,lastDur=0,curTime=0,vp=null,meta=null,routeData=null,vdata=null,selectedConcept=null,chatScope='up_to_now',chatBusy=false;
     const encR=encodeURIComponent(rid),encV=encodeURIComponent(vid);
 
     function flushProgress(extra={}){
@@ -545,7 +640,7 @@ window.Course=(()=>{
       }
       if(!alive)return;
       meta=vdata.meta;vp=vdata.progress;
-      curTime=vp.resume_s||0;lastDur=meta.duration_s||0;
+      curTime=startOverride!=null?Math.max(0,startOverride):(vp.resume_s||0);lastDur=meta.duration_s||0;
       const V=routeData.videos||[],idx=V.findIndex(x=>x.id===vid);
       const prevV=idx>0?V[idx-1]:null,nextV=idx>=0&&idx<V.length-1?V[idx+1]:null;
       document.title=`${meta.title} · ${routeData.route.title}`;
@@ -577,11 +672,13 @@ window.Course=(()=>{
         </section>
         <section class="vright">
           <div class="tabs" role="tablist">
-            <button role="tab" data-t="outline" aria-selected="true">Chapters &amp; Visuals</button>
+            <button role="tab" data-t="ask" aria-selected="true">Ask the Video</button>
+            <button role="tab" data-t="outline">Chapters &amp; Visuals</button>
             <button role="tab" data-t="transcript">Transcript</button>
-            <button role="tab" data-t="notes">Bookmarks &amp; Notes</button>
+            <button role="tab" data-t="notes">Notes</button>
           </div>
-          <div class="pane" id="vp-outline"></div>
+          <div class="pane chat-pane" id="vp-ask"></div>
+          <div class="pane" id="vp-outline" hidden></div>
           <div class="pane" id="vp-transcript" hidden></div>
           <div class="pane" id="vp-notes" hidden></div>
         </section>
@@ -603,7 +700,7 @@ window.Course=(()=>{
 
       const showTab=t=>{
         $$('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-        for(const x of['outline','transcript','notes'])$('#vp-'+x).hidden=x!==t;
+        for(const x of['ask','outline','transcript','notes'])$('#vp-'+x).hidden=x!==t;
       };
       $$('[role=tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 
@@ -635,9 +732,10 @@ window.Course=(()=>{
           <p class="sm">${ctx.esc(meta.channel||routeData.route.channel||'')} · Duration ${fmtTs(meta.duration_s)}${meta.transcript_source?` · Transcript: ${ctx.esc(meta.transcript_source)}`:''}${meta.keyframes_count?` · ${meta.keyframes_count} visual slides analyzed`:''} · <a href="${ctx.esc(meta.url)}" target="_blank" rel="noopener">YouTube ↗</a></p>
           ${g?.tldr?`<p style="margin-top:8px">${ctx.inl(g.tldr)}</p>`:'<p class="sm" style="margin-top:8px">Watch progress, exact resume, and bookmarks are active. Process this lecture locally to unlock main concepts, chapters, slide notes, and synced transcript.</p>'}
           ${(g?.learning_objectives||[]).length?`<details style="margin-top:8px"><summary class="sm"><b>Learning objectives (${g.learning_objectives.length})</b></summary><ul class="sm" style="margin:6px 0 0;padding-left:18px">${g.learning_objectives.map(o=>`<li>${ctx.inl(o)}</li>`).join('')}</ul></details>`:''}
-          ${concepts.length?`<div style="margin-top:10px"><div class="sm" style="margin-bottom:4px"><b>Main concepts</b> (click to inspect &amp; jump):</div><div class="row" style="gap:6px">${concepts.map((c,i)=>`<button type="button" class="concept-chip ${selectedConcept===i?'on':''}" data-ci="${i}">${ctx.esc(c.name)}</button>`).join('')}</div>${sel?`<div class="concept-card"><div class="row sb"><b>${ctx.esc(sel.name)}</b><div class="row" style="gap:4px">${(sel.timestamps||[sel.first_seen_s]).map(ts=>`<button type="button" class="ts-pill" data-seek="${ts}">${fmtTs(ts)}</button>`).join('')}</div></div><p class="sm" style="margin-top:6px">${ctx.inl(sel.summary||'')}</p>${sel.formula_or_code?`<pre class="src" style="margin-top:6px">${ctx.esc(sel.formula_or_code)}</pre>`:''}</div>`:''}</div>`:''}`;
+          ${concepts.length?`<div style="margin-top:10px"><div class="sm" style="margin-bottom:4px"><b>Main concepts</b> (click to inspect &amp; jump):</div><div class="row" style="gap:6px">${concepts.map((c,i)=>`<button type="button" class="concept-chip ${selectedConcept===i?'on':''}" data-ci="${i}">${ctx.esc(c.name)}</button>`).join('')}</div>${sel?`<div class="concept-card"><div class="row sb"><b>${ctx.esc(sel.name)}</b><div class="row" style="gap:4px">${(sel.timestamps||[sel.first_seen_s]).map(ts=>`<button type="button" class="ts-pill" data-seek="${ts}">${fmtTs(ts)}</button>`).join('')}<button type="button" class="sm" id="ask-concept">Ask deeper →</button></div></div><p class="sm" style="margin-top:6px">${ctx.inl(sel.summary||'')}</p>${sel.formula_or_code?`<pre class="src" style="margin-top:6px">${ctx.esc(sel.formula_or_code)}</pre>`:''}</div>`:''}</div>`:''}`;
         $$('[data-ci]',$('#v-summary')).forEach(b=>b.onclick=()=>{const i=+b.dataset.ci;selectedConcept=selectedConcept===i?null:i;renderSummary()});
         $$('[data-seek]',$('#v-summary')).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
+        if($('#ask-concept',$('#v-summary')))$('#ask-concept',$('#v-summary')).onclick=()=>{showTab('ask');sendQuestion(`Explain "${sel.name}" clearly using the lecture's examples and intuition.`)};
       };
 
       const renderNotes=()=>{
@@ -718,6 +816,76 @@ window.Course=(()=>{
         });
       };
 
+      const renderChat=()=>{
+        const hist=vdata.chat||[];
+        const scopeBtn=(id,lbl)=>`<button type="button" data-sc="${id}" aria-pressed="${chatScope===id}">${lbl}</button>`;
+        $('#vp-ask').innerHTML=`<div class="chat-top row sb">
+          <div class="seg" aria-label="Q&A Scope">${scopeBtn('up_to_now','Up to now')}${scopeBtn('video','Full video')}${scopeBtn('course','Whole course')}</div>
+          ${hist.length?`<button type="button" class="sm" id="chat-clr">Clear</button>`:''}
+        </div>
+        <div class="row" style="gap:6px;margin:8px 0">
+          <button type="button" class="sm chip-btn" data-qq="What are the main concepts in this video?">Main concepts?</button>
+          <button type="button" class="sm chip-btn" data-qq="Summarize everything covered up to where I am paused.">Summarize so far</button>
+          <button type="button" class="sm chip-btn" data-qq="Explain what is being shown on screen right now.">Explain current slide</button>
+          <button type="button" class="sm chip-btn" data-qq="Give me a concrete example of what was just explained.">Concrete example</button>
+        </div>
+        <div class="chat-log" id="chat-log">${hist.length?hist.map((m,i)=>`<div class="chat-msg ${m.role}">
+          <div class="row sb sm"><b>${m.role==='user'?'You':'Video Tutor'}</b><span class="num">${m.t_s!=null?`at ${fmtTs(m.t_s)}`:''}${m.role==='assistant'?` · <button type="button" class="link-btn" data-pin="${i}">Pin to notes</button>`:''}</span></div>
+          <div style="margin-top:4px">${m.role==='user'?ctx.esc(m.content):renderAnswerMd(m.content)}</div>
+        </div>`).join(''):`<p class="sm">Ask anything about this lecture. Answers know your current playback time (both speech and slides on screen) and cite clickable <code>[MM:SS]</code> timestamps.</p>`}</div>
+        <form id="chat-form" class="row chat-form">
+          <input type="text" id="chat-in" style="flex:1" placeholder="Ask about what's happening at ${fmtTs(curTime)}…" ${chatBusy?'disabled':''}>
+          <button type="submit" class="go" id="chat-go" ${chatBusy?'disabled':''}>${chatBusy?'…':'Ask'}</button>
+        </form>`;
+
+        $$('[data-sc]',$('#vp-ask')).forEach(b=>b.onclick=()=>{chatScope=b.dataset.sc;renderChat()});
+        $$('[data-qq]',$('#vp-ask')).forEach(b=>b.onclick=()=>sendQuestion(b.dataset.qq));
+        if($('#chat-clr',$('#vp-ask')))$('#chat-clr',$('#vp-ask')).onclick=async()=>{
+          const r=await ctx.api(`custom-routes/${encR}/video/${encV}/chat-clear`,{});
+          vdata.chat=r.chat;renderChat();
+        };
+        $$('[data-seek]',$('#chat-log')).forEach(b=>b.onclick=()=>{
+          if(b.dataset.citeV!=null){
+            const target=V[+b.dataset.citeV];
+            if(target&&target.id!==vid){location.hash=`course/${rid}/v/${target.id}?t=${Math.floor(+b.dataset.seek||0)}`;return}
+          }
+          seekTo(+b.dataset.seek);
+        });
+        $$('[data-pin]',$('#chat-log')).forEach(b=>b.onclick=async()=>{
+          const m=hist[+b.dataset.pin];if(!m)return;
+          const r=await ctx.api(`custom-routes/${encR}/video/${encV}/bookmarks`,{op:'add',t_s:m.t_s??curTime,text:m.content,pinned_from_chat:true});
+          vp.bookmarks=r.bookmarks;renderNotes();ctx.toast('Pinned answer to Notes.');
+        });
+        $('#chat-form').onsubmit=e=>{
+          e.preventDefault();
+          const inp=$('#chat-in');const q=inp.value.trim();if(!q)return;
+          inp.value='';sendQuestion(q);
+        };
+        const lg=$('#chat-log');if(lg)lg.scrollTop=lg.scrollHeight;
+      };
+
+      const sendQuestion=async q=>{
+        if(chatBusy||!q.trim())return;
+        chatBusy=true;
+        vdata.chat=vdata.chat||[];
+        const atS=curTime;
+        vdata.chat.push({role:'user',content:q,t_s:atS,scope:chatScope},{role:'assistant',content:'Thinking…',t_s:atS,scope:chatScope});
+        renderChat();
+        let acc='';
+        try{
+          await streamPost(`custom-routes/${encR}/ask`,{question:q,video_id:vid,current_s:atS,scope:chatScope},ev=>{
+            if(!alive)return;
+            if(ev.t==='delta'){acc+=ev.text;vdata.chat[vdata.chat.length-1].content=acc;renderChat()}
+            else if(ev.t==='done'&&ev.chat){vdata.chat=ev.chat;renderChat()}
+            else if(ev.t==='error'){vdata.chat[vdata.chat.length-1].content='Error: '+ev.error;renderChat()}
+          });
+        }catch(err){
+          if(alive){vdata.chat[vdata.chat.length-1].content='Error: '+err.message;renderChat()}
+        }
+        chatBusy=false;
+        if(alive)renderChat();
+      };
+
       const reloadArtifacts=async()=>{
         try{
           vdata=await ctx.api(`custom-routes/${encR}/video/${encV}`);
@@ -726,12 +894,13 @@ window.Course=(()=>{
           const st=$('#v-st');if(st)st.innerHTML=statusBadge(meta.status);
           const rp=$('#v-reproc');if(rp)rp.textContent=meta.status==='ready'?'Re-process':'Process now';
           renderProcBanner(meta.status,meta.stage_detail,null);
-          renderSummary();renderOutline();renderTranscript();
+          renderSummary();renderOutline();renderTranscript();renderChat();
         }catch(_){}
       };
 
       renderProcBanner(meta.status,meta.stage_detail,null);
       renderSummary();
+      renderChat();
       renderNotes();
       renderOutline();
       renderTranscript();
@@ -843,9 +1012,12 @@ window.Course=(()=>{
     bindHub,
     openWizard,
     openSettings,
-    route(seg){
+    route(seg,q){
       const rid=seg[1];
-      if(seg[2]==='v'&&seg[3])return videoDojo(rid,seg[3]);
+      if(seg[2]==='v'&&seg[3]){
+        const t=q&&q.get('t')!=null?Number(q.get('t')):null;
+        return videoDojo(rid,seg[3],Number.isFinite(t)?t:null);
+      }
       return courseRoadmap(rid);
     },
   };

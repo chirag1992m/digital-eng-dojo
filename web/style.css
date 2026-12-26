@@ -125,4 +125,11 @@ table{border-collapse:collapse;font-size:13.5px;width:100%}th,td{text-align:left
 .concept-card{margin-top:8px;padding:10px 12px;border:1px solid var(--act);border-radius:8px;background:var(--surface2)}
 .slide-thumb{display:block;max-width:100%;height:auto;border-radius:6px;border:1px solid var(--rule);margin-top:8px}
 .tr-line{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;padding:6px 8px;border:1px solid transparent;border-radius:6px;background:transparent}.tr-line:hover{background:var(--surface2);border-color:var(--rule)}.tr-line.now{background:var(--sel);border-color:var(--act)}
+.chat-pane{display:flex;flex-direction:column;height:100%;overflow:hidden;padding-bottom:14px}
+.chat-log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.chat-msg{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface2)}.chat-msg.user{background:var(--sel);border-color:var(--act)}
+.chat-form{margin-top:10px;padding-top:10px;border-top:1px solid var(--rule)}
+.chip-btn{font-size:12px;padding:3px 9px;border-radius:999px}
+.link-btn{background:none;border:0;padding:0;color:var(--act);font-size:inherit;text-decoration:underline;cursor:pointer}
+.ts-pill.cite{margin:0 2px;vertical-align:baseline}
 @media(max-width:1000px){.vlab{grid-template-columns:minmax(0,1fr);height:auto}.vleft{border-right:0;border-bottom:1px solid var(--line)}}
