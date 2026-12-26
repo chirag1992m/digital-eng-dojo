@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine.video_course.asr import parse_vtt
-from engine.video_course.ingest import IngestionManager
+from engine.video_course.ingest import IngestionManager, _pick_subtitle_lang, compute_backoff_s, is_rate_limit_error
 from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
 from engine.video_course.model_presets import MODEL_PRESETS, build_settings_patch, recommend_preset
@@ -597,6 +597,36 @@ def test_model_presets_and_settings_patch():
     assert patch["embeddings"]["mode"] == "managed" and patch["asr"]["mode"] == "smart_hybrid"
 
 
+def test_rate_limit_backoff_and_subtitle_cooldown():
+    assert is_rate_limit_error("HTTP Error 429: Too Many Requests")
+    assert is_rate_limit_error("rate limit exceeded")
+    assert not is_rate_limit_error("HTTP Error 404: Not Found")
+
+    assert compute_backoff_s(1, jitter=False) == 30.0
+    assert compute_backoff_s(2, jitter=False) == 90.0
+    assert compute_backoff_s(3, jitter=False) == 270.0
+    assert compute_backoff_s(4, jitter=False) == 300.0
+    assert 30.0 <= compute_backoff_s(1, jitter=True) <= 37.5
+
+    assert _pick_subtitle_lang({"en-US": [], "fr": []}, "en") == "en-US"
+    assert _pick_subtitle_lang({"es": [], "en-orig": []}, "en") == "en-orig"
+    assert _pick_subtitle_lang({"fr": []}, "en") is None
+
+    with tempfile.TemporaryDirectory() as td:
+        mgr = IngestionManager(CustomRouteStore(td), LlamaServerManager(), FakeLLMClient({}))
+        try:
+            assert not mgr.subtitle_cooldown_active()
+            mgr.trigger_subtitle_cooldown(60.0)
+            assert mgr.subtitle_cooldown_active()
+            # Interruptible wait exits immediately on shutdown
+            mgr.shutdown()
+            t0 = time.time()
+            assert mgr._interruptible_wait(30.0) is False
+            assert time.time() - t0 < 1.0
+        finally:
+            mgr.shutdown()
+
+
 def main():
     tests = [
         test_url_parsing,
@@ -609,6 +639,7 @@ def main():
         test_checkpoints_quizzes_and_feynman_grading,
         test_sync_resynth_and_portable_bundle,
         test_model_presets_and_settings_patch,
+        test_rate_limit_backoff_and_subtitle_cooldown,
         test_http_api_smoke,
     ]
     for fn in tests:
