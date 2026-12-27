@@ -167,6 +167,20 @@ class H(http.server.BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[3] == "events":
                 return self.stream_course(rid)
 
+            if len(parts) == 4 and parts[3] == "export":
+                bundle = CUSTOM_STORE.export_route_bundle(rid)
+                payload = json.dumps(bundle, indent=1, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="{rid}-course-bundle.json"')
+                self.send_header("Content-Length", str(len(payload)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", CSP)
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
             if len(parts) == 6 and parts[3] == "thumb":
                 tp = CUSTOM_STORE.thumb_path(rid, parts[4], parts[5])
                 if tp:
@@ -294,14 +308,20 @@ class H(http.server.BaseHTTPRequestHandler):
         # A custom header cannot be sent cross-site without a CORS preflight, which this server never answers.
         if not self.allowed() or self.headers.get("X-Lab") != "1":
             return self.send(403, {"error": "local requests only"})
-        b, err = self.read_json_body()
+        u = urllib.parse.urlparse(self.path)
+        path = u.path
+        limit = 25_000_000 if path == "/api/custom-routes/import" else 2_000_000
+        b, err = self.read_json_body(limit=limit)
         if err:
             return self.send(*err)
 
-        u = urllib.parse.urlparse(self.path)
-        path = u.path
-
         # ---- Custom YouTube Course Route POST endpoints ----
+        if path == "/api/custom-routes/import":
+            try:
+                route = CUSTOM_STORE.import_route_bundle(b.get("bundle", b))
+            except Exception as e:
+                return self.send(400, {"error": str(e)})
+            return self.send(200, {"route": {**route, "summary": CUSTOM_STORE.route_summary(route["id"])}})
         if path == "/api/custom-routes/settings":
             updated = CUSTOM_STORE.update_settings(b.get("settings", b))
             extra_dirs = (updated.get("processing") or {}).get("model_scan_dirs") or []
@@ -446,9 +466,30 @@ class H(http.server.BaseHTTPRequestHandler):
                     INGEST.prioritize_video(rid, vid, force=False)
                 elif act == "reprocess" and vid:
                     INGEST.prioritize_video(rid, vid, force=True)
+                elif act == "resynthesize" and vid:
+                    INGEST.prioritize_video(rid, vid, force=True, resynth_only=True)
                 else:
                     INGEST.enqueue_route(rid, only_pending=not bool(b.get("force")))
                 return self.send(200, {"queue": INGEST.queue_state(rid)})
+
+            if len(parts) == 4 and parts[3] == "sync":
+                route = CUSTOM_STORE.get_route(rid)
+                pl_url = (route or {}).get("playlist_url")
+                if not pl_url:
+                    return self.send(400, {"error": "This course has no source playlist URL to sync."})
+                try:
+                    pl = discover_playlist(pl_url, CUSTOM_STORE.get_settings(), max_sample_videos=0)
+                    added = CUSTOM_STORE.sync_playlist_videos(rid, pl)
+                except Exception as e:
+                    return self.send(400, {"error": str(e)})
+                if added:
+                    INGEST.enqueue_route(rid, only_pending=True)
+                return self.send(200, {
+                    "added_count": len(added),
+                    "added": added,
+                    "summary": CUSTOM_STORE.route_summary(rid),
+                    "queue": INGEST.queue_state(rid),
+                })
 
             if len(parts) == 4 and parts[3] == "ask":
                 self.send_response(200)

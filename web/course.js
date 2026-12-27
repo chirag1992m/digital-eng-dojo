@@ -151,7 +151,8 @@ window.Course=(()=>{
     const addCard=`<article class="route-card add-course-card">
       <div class="row sb"><h2>Make your own route</h2><span class="badge">Local AI</span></div>
       <p class="sm">Paste any YouTube course playlist. Digital Eng Dojo verifies it is a real course, processes one lecture at a time with local models (deleting raw video right after), and saves notes, timestamped Q&amp;A, and quizzes locally.</p>
-      <div class="row" style="margin-top:auto"><button class="go" id="hub-add-course">+ Add YouTube Course</button><button id="hub-models">Local models</button></div>
+      <div class="row" style="margin-top:auto"><button class="go" id="hub-add-course">+ Add YouTube Course</button><button id="hub-import-bundle">Import bundle</button><button id="hub-models">Local models</button></div>
+      <input type="file" id="hub-import-file" accept=".json,application/json" hidden>
     </article>`;
     return cards+addCard;
   }
@@ -159,6 +160,21 @@ window.Course=(()=>{
   function bindHub(root){
     const add=$('#hub-add-course',root);if(add)add.onclick=()=>openWizard();
     const lm=$('#hub-models',root);if(lm)lm.onclick=()=>openSettings();
+    const imp=$('#hub-import-bundle',root),finp=$('#hub-import-file',root);
+    if(imp&&finp){
+      imp.onclick=()=>finp.click();
+      finp.onchange=async()=>{
+        const f=finp.files?.[0];finp.value='';
+        if(!f)return;
+        try{
+          const bundle=JSON.parse(await f.text());
+          const r=await ctx.api('custom-routes/import',{bundle});
+          await ctx.refreshState();
+          ctx.toast(`Imported course "${r.route.title}"!`);
+          location.hash=`course/${r.route.id}`;
+        }catch(err){ctx.toast('Import failed: '+err.message)}
+      };
+    }
   }
 
   /* ---- 2. Local Models & Managed llama-server Settings Modal ---- */
@@ -460,6 +476,8 @@ window.Course=(()=>{
         <div class="row" style="margin-bottom:14px">
           ${res?`<button class="go" id="c-resume">${res.resume_s>5?`Continue at ${fmtTs(res.resume_s)}`:'Start'}: ${ctx.esc(res.title)}</button>`:''}
           <button type="button" id="c-ask">Ask the course</button>
+          ${R.playlist_url?`<button type="button" id="c-sync" title="Check YouTube playlist for newly added lectures without touching processed ones">Sync playlist</button>`:''}
+          <a class="sm" href="/api/custom-routes/${encR}/export" download="${ctx.esc(rid)}-course-bundle.json" title="Export processed metadata (zero video files)">Export bundle</a>
           ${R.playlist_url?`<a class="sm" href="${ctx.esc(R.playlist_url)}" target="_blank" rel="noopener">Open playlist on YouTube ↗</a>`:''}
         </div>
         <div id="c-queue" class="queue-box" hidden></div>
@@ -489,6 +507,14 @@ window.Course=(()=>{
       $('#c-models').onclick=openSettings;
       if($('#c-resume'))$('#c-resume').onclick=()=>location.hash=`course/${rid}/v/${res.video_id}`;
       if($('#c-ask'))$('#c-ask').onclick=()=>openAskCourseModal(rid,R,V);
+      if($('#c-sync'))$('#c-sync').onclick=async e=>{
+        const btn=e.target;btn.disabled=true;btn.textContent='Syncing…';
+        try{
+          const r=await ctx.api(`custom-routes/${encR}/sync`,{});
+          ctx.toast(r.added_count?`Added ${r.added_count} new lecture${r.added_count===1?'':'s'} and queued them for processing.`:'Playlist is already up to date.');
+          draw();
+        }catch(err){btn.disabled=false;btn.textContent='Sync playlist';ctx.toast(err.message)}
+      };
       $$('[data-vid]').forEach(b=>b.onclick=()=>location.hash=`course/${rid}/v/${b.dataset.vid}`);
       $$('[data-prio]').forEach(b=>b.onclick=async e=>{
         e.stopPropagation();
@@ -664,7 +690,8 @@ window.Course=(()=>{
               <span class="badge num" id="v-cur">${fmtTs(curTime)}</span>
               <button type="button" id="v-bm">+ Bookmark</button>
               <label class="sm row" style="gap:5px;cursor:pointer" title="Automatically pause video when reaching an unanswered concept checkpoint"><input type="checkbox" id="v-autopause" ${vp.auto_pause_checkpoints!==false?'checked':''}> Auto-pause checkpoints</label>
-              <button type="button" class="sm" id="v-reproc" title="Process or re-process this lecture locally">${meta.status==='ready'?'Re-process':'Process now'}</button>
+              <button type="button" class="sm" id="v-reproc" title="Download & re-process this lecture from scratch">${meta.status==='ready'?'Re-process':'Process now'}</button>
+              ${meta.has_transcript?`<button type="button" class="sm" id="v-resynth" title="Regenerate chapters, concepts, and quiz from cached transcript &amp; visuals (zero re-download)">Re-synthesize notes</button>`:''}
             </div>
             <div class="row">
               ${prevV?`<button type="button" id="v-prev">← Prev</button>`:''}
@@ -704,6 +731,10 @@ window.Course=(()=>{
         const act=meta.status==='ready'?'reprocess':'prioritize';
         await ctx.api(`custom-routes/${encR}/process`,{action:act,video_id:vid});
         ctx.toast(act==='reprocess'?'Queued full re-processing for this lecture.':'Prioritized this lecture in processing queue.');
+      };
+      if($('#v-resynth'))$('#v-resynth').onclick=async()=>{
+        await ctx.api(`custom-routes/${encR}/process`,{action:'resynthesize',video_id:vid});
+        ctx.toast('Re-synthesizing notes & quiz from cached transcript/visuals (no video download)…');
       };
 
       const showTab=t=>{
@@ -1191,6 +1222,22 @@ window.Course=(()=>{
           lastTickS=t;
         }
       },2000);
+      const onKey=e=>{
+        if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return;
+        if(e.key===' '){
+          e.preventDefault();
+          const st=player?.getPlayerState?.();
+          if(st===1)player?.pauseVideo?.();else player?.playVideo?.();
+        }else if(e.key==='['){
+          e.preventDefault();seekTo(Math.max(0,curTime-10));
+        }else if(e.key===']'){
+          e.preventDefault();seekTo(curTime+10);
+        }else if(e.key==='b'||e.key==='B'){
+          e.preventDefault();showTab('notes');$('#bm-txt')?.focus();
+        }
+      };
+      addEventListener('keydown',onKey);
+      ctx._vKeyCleanup=()=>removeEventListener('keydown',onKey);
       scrollTo(0,0);
     };
 
@@ -1200,6 +1247,7 @@ window.Course=(()=>{
         alive=false;
         clearInterval(pollTimer);
         es?.close();es=null;
+        ctx._vKeyCleanup?.();ctx._vKeyCleanup=null;
         if(player&&typeof player.getCurrentTime==='function'){
           try{curTime=player.getCurrentTime()||curTime}catch(_){}
         }
