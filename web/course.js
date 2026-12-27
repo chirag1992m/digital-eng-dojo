@@ -155,7 +155,7 @@ window.Course=(()=>{
     return`<article class="route-card add-course-card">
       <div class="row sb"><h2>Make your own route</h2><span class="badge">Local AI</span></div>
       <p class="sm">Paste any YouTube course playlist. Digital Eng Dojo verifies it is a real course, processes one lecture at a time with local models (deleting raw video right after), and saves notes, timestamped Q&amp;A, and quizzes locally.</p>
-      <div class="row" style="margin-top:auto"><button class="go" id="hub-add-course">+ Add YouTube Course</button><button id="hub-import-bundle">Import bundle</button><button id="hub-models">Local models</button></div>
+      <div class="row mt-auto"><button class="go" id="hub-add-course">+ Add YouTube Course</button><button id="hub-import-bundle">Import bundle</button><button id="hub-models">Local models</button></div>
       <input type="file" id="hub-import-file" accept=".json,application/json" hidden>
     </article>`;
   }
@@ -206,7 +206,7 @@ window.Course=(()=>{
         const c=s[slot]||{},st=srv[slot]||{};
         const isManaged=c.mode==='managed',isExt=c.mode==='external';
         return`<section class="cfg-card" data-slot="${slot}">
-          <div class="row sb"><div><b>${ctx.esc(title)}</b> <span class="sm">${ctx.esc(desc)}</span></div><div class="row" style="gap:6px">${slotBadge(st.state)}${c.mode!=='disabled'&&c.mode!=='same_as_llm'?`<button type="button" class="sm" data-act="test" data-s="${slot}">Test</button>`:''}${isManaged?`<button type="button" class="sm" data-act="start" data-s="${slot}">Start</button><button type="button" class="sm" data-act="stop" data-s="${slot}">Stop</button>`:''}</div></div>
+          <div class="row sb"><div><b>${ctx.esc(title)}</b> <span class="sm">${ctx.esc(desc)}</span></div><div class="row gap-sm">${slotBadge(st.state)}${c.mode!=='disabled'&&c.mode!=='same_as_llm'?`<button type="button" class="sm" data-act="test" data-s="${slot}">Test</button>`:''}${isManaged?`<button type="button" class="sm" data-act="start" data-s="${slot}">Start</button><button type="button" class="sm" data-act="stop" data-s="${slot}">Stop</button>`:''}</div></div>
           <div class="cfg-grid">
             <label class="sm">Mode<select data-f="${slot}.mode">${modes.map(([v,l])=>`<option value="${v}" ${c.mode===v?'selected':''}>${l}</option>`).join('')}</select></label>
             ${isExt?`<label class="sm">OpenAI-compatible Base URL<input type="text" data-f="${slot}.endpoint" value="${ctx.esc(c.endpoint||'')}" placeholder="http://127.0.0.1:8080/v1"></label>
@@ -222,7 +222,7 @@ window.Course=(()=>{
               <label class="sm">Port<input type="number" data-f="${slot}.port" value="${c.port||18080}" min="1025" max="65535"></label>
               <label class="sm">Idle auto-stop (sec)<input type="number" data-f="${slot}.idle_timeout_s" value="${c.idle_timeout_s||600}" min="60" step="60"></label>`:''}
           </div>
-          <div class="sm" data-out="${slot}" style="margin-top:4px"></div>
+          <div class="sm mt-xs" data-out="${slot}"></div>
         </section>`;
       };
 
@@ -257,7 +257,7 @@ window.Course=(()=>{
             <label class="sm row full"><input type="checkbox" data-f="processing.strict_verification" ${pr.strict_verification?'checked':''}> Strict verification (also block borderline series like conference talks)</label>
           </div>
         </section>
-        <div class="row sb" style="margin-top:8px"><button type="button" id="cfg-stop-all" class="sm">Stop all managed servers</button><div class="row"><button type="button" id="cfg-cancel">Close</button><button type="button" class="go" id="cfg-save">Save settings</button></div></div>`;
+        <div class="row sb mt-1"><button type="button" id="cfg-stop-all" class="sm">Stop all managed servers</button><div class="row"><button type="button" id="cfg-cancel">Close</button><button type="button" class="go" id="cfg-save">Save settings</button></div></div>`;
 
       const collect=()=>{
         const next=JSON.parse(JSON.stringify(settings));
@@ -320,28 +320,28 @@ window.Course=(()=>{
         }else if(v.verdict==='borderline_learning'){
           boxCls+=' warn';
           badge=`<span class="badge warn">Borderline Learning Series</span> <span class="badge">${ctx.esc(v.classification||'series')}</span> <span class="badge">Coherence ${v.coherence_score}/100</span>`;
-          extra=`<label class="row sm" style="margin-top:8px"><input type="checkbox" id="wz-confirm"> <b>I understand this is not a sequential course — create route anyway</b></label>`;
+          extra=`<label class="row sm mt-1"><input type="checkbox" id="wz-confirm"> <b>I understand this is not a sequential course — create route anyway</b></label>`;
         }else if(v.verdict==='needs_llm'){
           boxCls+=' warn';
           badge=`<span class="badge warn">Local LLM Required for Verification</span>`;
-          extra=`<div class="row" style="margin-top:8px"><button type="button" id="wz-open-cfg">Configure Local Models →</button></div>`;
+          extra=`<div class="row mt-1"><button type="button" id="wz-open-cfg">Configure Local Models →</button></div>`;
         }else{
           boxCls+=' bad';
           badge=`<span class="badge warn">Rejected — Not a Course</span> ${v.classification?`<span class="badge">${ctx.esc(v.classification)}</span>`:''}`;
         }
 
         resultHtml=`<section class="${boxCls}">
-          <div class="row" style="gap:6px">${badge}</div>
-          <h3 style="margin-top:8px">${ctx.esc(pl.title)}${v.subject_domain?` <span class="sm">· ${ctx.esc(v.subject_domain)}</span>`:''}</h3>
-          <p class="sm" style="margin-top:4px">${ctx.esc(v.reason||'')}</p>
-          ${(v.pedagogical_signals||[]).length?`<div class="row" style="gap:5px;margin-top:8px">${v.pedagogical_signals.map(x=>`<span class="badge ok">${ctx.esc(x)}</span>`).join('')}</div>`:''}
-          ${(v.red_flags||[]).length?`<div class="row" style="gap:5px;margin-top:6px">${v.red_flags.map(x=>`<span class="badge warn">${ctx.esc(x)}</span>`).join('')}</div>`:''}
+          <div class="row gap-sm">${badge}</div>
+          <h3 class="mt-1">${ctx.esc(pl.title)}${v.subject_domain?` <span class="sm">· ${ctx.esc(v.subject_domain)}</span>`:''}</h3>
+          <p class="sm mt-xs">${ctx.esc(v.reason||'')}</p>
+          ${(v.pedagogical_signals||[]).length?`<div class="row gap-xs mt-1">${v.pedagogical_signals.map(x=>`<span class="badge ok">${ctx.esc(x)}</span>`).join('')}</div>`:''}
+          ${(v.red_flags||[]).length?`<div class="row gap-xs mt-sm">${v.red_flags.map(x=>`<span class="badge warn">${ctx.esc(x)}</span>`).join('')}</div>`:''}
           ${extra}
         </section>`;
 
         if(v.can_create){
           const totDur=playable.reduce((a,x)=>a+(x.duration_s||0),0);
-          resultHtml+=`<div class="cfg-grid" style="margin-top:10px">
+          resultHtml+=`<div class="cfg-grid mt-2">
             <label class="sm">Processing preset<select id="wz-preset">
               <option value="full">Full Multimodal (Audio + Slide Vision + LLM)</option>
               <option value="audio_llm">Audio + LLM (skip vision keyframes)</option>
@@ -353,13 +353,13 @@ window.Course=(()=>{
             </select></label>
             <label class="sm row full"><input type="checkbox" id="wz-thumbs"> Keep tiny compressed WebP slide thumbnails (~0.5 MB/lecture)</label>
           </div>
-          <details open style="margin-top:10px"><summary class="sm"><b>Videos to include</b> (${playable.length} playable · ${fmtDur(totDur)}${pl.unavailable_count?` · ${pl.unavailable_count} unavailable skipped`:''})</summary>
+          <details open class="mt-2"><summary class="sm"><b>Videos to include</b> (${playable.length} playable · ${fmtDur(totDur)}${pl.unavailable_count?` · ${pl.unavailable_count} unavailable skipped`:''})</summary>
             <div class="vid-pick">${playable.map((x,i)=>{
               const isExcl=excl.has(x.id);
-              return`<label class="row sm"><input type="checkbox" data-vid="${ctx.esc(x.id)}" ${isExcl?'':'checked'}><span class="num">${i+1}.</span><span style="flex:1">${ctx.esc(x.title)}</span>${isExcl?'<span class="badge warn">Trailer/Promo</span>':''}<span class="num">${fmtTs(x.duration_s)}</span></label>`;
+              return`<label class="row sm"><input type="checkbox" data-vid="${ctx.esc(x.id)}" ${isExcl?'':'checked'}><span class="num">${i+1}.</span><span class="grow">${ctx.esc(x.title)}</span>${isExcl?'<span class="badge warn">Trailer/Promo</span>':''}<span class="num">${fmtTs(x.duration_s)}</span></label>`;
             }).join('')}</div>
           </details>
-          <div class="row sb" style="margin-top:12px">
+          <div class="row sb mt-2">
             <span class="sm">Raw videos are never kept on disk — only local notes, transcripts, and quizzes.</span>
             <button type="button" class="go" id="wz-create" ${v.requires_confirmation?'disabled':''}>Create Course Route →</button>
           </div>`;
@@ -367,11 +367,11 @@ window.Course=(()=>{
       }
 
       body.innerHTML=`<p class="sm">Paste a public or unlisted YouTube course playlist URL. We inspect playlist metadata and run the local LLM <b>Course Verification Gate</b> before downloading anything.</p>
-        <form id="wz-form" class="row" style="margin-top:8px">
-          <input type="url" id="wz-url" style="flex:1;min-width:240px" placeholder="https://www.youtube.com/playlist?list=..." value="${ctx.esc(preview?.playlist?.url||'')}" required>
+        <form id="wz-form" class="row mt-1">
+          <input type="url" id="wz-url" class="wz-url" placeholder="https://www.youtube.com/playlist?list=..." value="${ctx.esc(preview?.playlist?.url||'')}" required>
           <button type="submit" class="go" id="wz-go" ${busy?'disabled':''}>${busy?'Verifying…':'Verify playlist'}</button>
         </form>
-        <div id="wz-err" class="bad sm" style="margin-top:6px"></div>
+        <div id="wz-err" class="bad sm mt-sm"></div>
         ${resultHtml}`;
 
       $('#wz-form',bg).onsubmit=async e=>{
@@ -438,7 +438,7 @@ window.Course=(()=>{
           ${act||q?.queued_count?`<button type="button" class="sm" id="q-toggle">${q?.paused?'Resume queue':'Pause queue'}</button>`:`<button type="button" class="go sm" id="q-start">Process lectures</button>`}
         </div>
       </div>
-      ${act?`<div class="prog ${pct==null?'busy':''}" style="margin-top:8px"><i style="${pct!=null?`width:${pct}%`:''}"></i></div>`:''}`;
+      ${act?`<div class="prog mt-1 ${pct==null?'busy':''}"><i style="${pct!=null?`width:${pct}%`:''}"></i></div>`:''}`;
       if($('#q-toggle',box))$('#q-toggle',box).onclick=async()=>{
         await ctx.api(`custom-routes/${encR}/process`,{action:q?.paused?'resume':'pause'});
       };
@@ -451,7 +451,7 @@ window.Course=(()=>{
       let data;
       try{data=await ctx.api(`custom-routes/${encR}`)}catch(e){
         if(!alive)return;
-        ctx.app.innerHTML=`<header class="top"><a href="#">← Routes</a><h2>Course not found</h2></header><main class="home one"><p class="bad">${ctx.esc(e.message)}</p></main>`;
+        ctx.app.innerHTML=`<header class="top"><a href="#">← Routes</a><h1 class="top-title">Course not found</h1></header><main class="home one"><p class="bad">${ctx.esc(e.message)}</p></main>`;
         return;
       }
       if(!alive)return;
@@ -464,7 +464,7 @@ window.Course=(()=>{
 
       ctx.app.innerHTML=`<header class="top">
         <a href="#">← Routes</a>
-        <h2>${ctx.esc(R.title)}</h2>
+        <span class="top-title">${ctx.esc(R.title)}</span>
         <span class="badge ok">YouTube Course</span>
         <span>${ctx.esc(S.rank||'Enrolled')}</span>
         <span class="sm num" id="c-stat">${S.watch_pct||0}% watched · ${S.ready_videos||0}/${S.total_videos||0} processed</span>
@@ -476,7 +476,7 @@ window.Course=(()=>{
       <main class="home one">
         <h1>${ctx.esc(R.title)}</h1>
         <p class="lead">${ctx.esc(R.tagline||R.channel||'')} · ${S.total_videos} lessons · ${fmtDur(S.total_duration_s)}${R.verification?.coherence_score?` · Verified course (${R.verification.coherence_score}/100)`:''}</p>
-        <div class="row" style="margin-bottom:14px">
+        <div class="row mb-2">
           ${res?`<button class="go" id="c-resume">${res.resume_s>5?`Continue at ${fmtTs(res.resume_s)}`:'Start'}: ${ctx.esc(res.title)}</button>`:''}
           <button type="button" id="c-ask">Ask the course</button>
           ${R.playlist_url?`<button type="button" id="c-sync" title="Check YouTube playlist for newly added lectures without touching processed ones">Sync playlist</button>`:''}
@@ -487,7 +487,7 @@ window.Course=(()=>{
         ${acts.map(a=>{
           const items=(a.video_ids||[]).map(id=>byId[id]).filter(Boolean);
           if(!items.length)return'';
-          return`<section class="act"><h2>${a.n}. ${ctx.esc(a.title)}</h2>${a.desc?`<p class="sm" style="margin-bottom:10px">${ctx.esc(a.desc)}</p>`:''}
+          return`<section class="act"><h2>${a.n}. ${ctx.esc(a.title)}</h2>${a.desc?`<p class="sm act-desc">${ctx.esc(a.desc)}</p>`:''}
             ${items.map(v=>{
               const vp=v.progress||{},sc=v.scores||{};
               const isNext=res&&res.video_id===v.id;
@@ -502,7 +502,7 @@ window.Course=(()=>{
             }).join('')}
           </section>`;
         }).join('')}
-        <p class="sm" style="margin-top:14px">Bars: watch progress (blue), in-video checkpoints (green), end-of-video quiz (yellow). Videos stream directly from YouTube; only processed metadata &amp; progress are stored locally.</p>
+        <p class="sm mt-2">Bars: watch progress (blue), in-video checkpoints (green), end-of-video quiz (yellow). Videos stream directly from YouTube; only processed metadata &amp; progress are stored locally.</p>
       </main>`;
 
       renderQueueBanner(Q,V);
@@ -565,12 +565,12 @@ window.Course=(()=>{
     let busy=false,msgs=[];
     openModal(`Ask the Course — ${route.title}`,`<div class="col">
       <p class="sm">Searches across all processed lectures in this playlist. Click any <code>[V# MM:SS]</code> citation to jump straight to that lecture and timestamp.</p>
-      <div class="row" style="gap:6px">
+      <div class="row gap-sm">
         <button type="button" class="sm chip-btn" data-cq="What are the core themes and progression across this course?">Course progression</button>
         <button type="button" class="sm chip-btn" data-cq="Compare the key concepts taught so far across the lectures.">Compare key concepts</button>
       </div>
-      <div id="cq-log" class="chat-log" style="max-height:46vh"></div>
-      <form id="cq-form" class="row"><input type="text" id="cq-in" style="flex:1" placeholder="Ask anything across the playlist…"><button type="submit" class="go" id="cq-go">Ask</button></form>
+      <div id="cq-log" class="chat-log cq-log"></div>
+      <form id="cq-form" class="row"><input type="text" id="cq-in" class="grow" placeholder="Ask anything across the playlist…"><button type="submit" class="go" id="cq-go">Ask</button></form>
     </div>`,bg=>{
       const bindCites=()=>{
         $$('[data-seek]',$('#cq-log',bg)).forEach(b=>b.onclick=()=>{
@@ -664,7 +664,7 @@ window.Course=(()=>{
         ]);
       }catch(e){
         if(!alive)return;
-        ctx.app.innerHTML=`<header class="top"><a href="#course/${rid}">← Course</a><h2>Lesson error</h2></header><main class="home one"><p class="bad">${ctx.esc(e.message)}</p></main>`;
+        ctx.app.innerHTML=`<header class="top"><a href="#course/${rid}">← Course</a><h1 class="top-title">Lesson error</h1></header><main class="home one"><p class="bad">${ctx.esc(e.message)}</p></main>`;
         return;
       }
       if(!alive)return;
@@ -676,7 +676,7 @@ window.Course=(()=>{
 
       ctx.app.innerHTML=`<header class="top">
         <a href="#course/${rid}">← ${ctx.esc(routeData.route.title)}</a>
-        <h2>${idx+1}. ${ctx.esc(meta.title)}</h2>
+        <h1 class="top-title">${idx+1}. ${ctx.esc(meta.title)}</h1>
         <span id="v-st">${statusBadge(meta.status)}</span>
         <span class="sm num" id="v-pct"></span>
         <button id="v-done" class="sm"></button>
@@ -692,7 +692,7 @@ window.Course=(()=>{
             <div class="row">
               <span class="badge num" id="v-cur">${fmtTs(curTime)}</span>
               <button type="button" id="v-bm">+ Bookmark</button>
-              <label class="sm row" style="gap:5px;cursor:pointer" title="Automatically pause video when reaching an unanswered concept checkpoint"><input type="checkbox" id="v-autopause" ${vp.auto_pause_checkpoints!==false?'checked':''}> Auto-pause checkpoints</label>
+              <label class="sm row gap-xs pointer" title="Automatically pause video when reaching an unanswered concept checkpoint"><input type="checkbox" id="v-autopause" ${vp.auto_pause_checkpoints!==false?'checked':''}> Auto-pause checkpoints</label>
               <button type="button" class="sm" id="v-reproc" title="Download & re-process this lecture from scratch">${meta.status==='ready'?'Re-process':'Process now'}</button>
               ${meta.has_transcript?`<button type="button" class="sm" id="v-resynth" title="Regenerate chapters, concepts, and quiz from cached transcript &amp; visuals (zero re-download)">Re-synthesize notes</button>`:''}
             </div>
@@ -765,7 +765,7 @@ window.Course=(()=>{
           return`<button type="button" class="tl-dot ${cls}" style="left:${pct(cp.trigger_s)}%" data-cp="${ctx.esc(cp.id)}" title="Checkpoint ${i+1}: ${ctx.esc(cp.concept||cp.prompt.slice(0,48))} (${fmtTs(cp.trigger_s)})"></button>`;
         }).join('');
         el.innerHTML=`<div class="tl-track">${ranges}${segs}<span class="tl-playhead" id="tl-ph" style="left:${pct(curTime)}%"></span>${dots}</div>
-          <div class="row sb sm" style="margin-top:4px"><span>${chs.length?`${chs.length} chapters`:''}${chs.length&&cps.length?' · ':''}${cps.length?`${cps.length} pause-and-check points`:''}</span><span>Click bar to seek · dots open checkpoints</span></div>`;
+          <div class="row sb sm mt-xs"><span>${chs.length?`${chs.length} chapters`:''}${chs.length&&cps.length?' · ':''}${cps.length?`${cps.length} pause-and-check points`:''}</span><span>Click bar to seek · dots open checkpoints</span></div>`;
         $$('[data-seek]',el).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
         $$('[data-cp]',el).forEach(b=>b.onclick=()=>{
           const cp=cps.find(x=>x.id===b.dataset.cp);
@@ -778,15 +778,15 @@ window.Course=(()=>{
         if(!activeCp){box.hidden=true;box.innerHTML='';return}
         const cp=activeCp,ans=(vp.checkpoints||{})[cp.id];
         box.hidden=false;
-        box.innerHTML=`<div class="check" style="margin:0;max-width:none">
+        box.innerHTML=`<div class="check check-inline">
           <div class="row sb"><div class="sm"><b>Pause &amp; check</b> · ${ctx.esc(cp.concept||'Checkpoint')} (${fmtTs(cp.trigger_s)})</div><button type="button" class="sm" id="cp-close">Dismiss</button></div>
-          <div style="margin-top:6px"><b>${ctx.inl(cp.prompt)}</b></div>
+          <div class="mt-sm"><b>${ctx.inl(cp.prompt)}</b></div>
           <div class="opts">${(cp.options||[]).map((o,j)=>{
             const cls=!ans?'':j===cp.answer_idx?'ok':j===ans.selected_idx?'no':'';
             return`<button type="button" data-cp-opt="${j}" class="${cls}">${ctx.inl(o)}</button>`;
           }).join('')}</div>
-          ${ans?`<p class="sm" style="margin-top:8px"><b class="${ans.correct?'good':'bad'}">${ans.correct?'Spot on.':'Not quite.'}</b> ${ctx.inl(cp.explanation||'')}</p>`:''}
-          <div class="row" style="margin-top:8px">
+          ${ans?`<p class="sm mt-1"><b class="${ans.correct?'good':'bad'}">${ans.correct?'Spot on.':'Not quite.'}</b> ${ctx.inl(cp.explanation||'')}</p>`:''}
+          <div class="row mt-1">
             <button type="button" class="go sm" id="cp-resume">Continue video ▶</button>
             <button type="button" class="sm" id="cp-rewatch">Re-watch ${fmtTs(cp.review_s||0)}</button>
             <button type="button" class="sm" id="cp-ask">Ask tutor why</button>
@@ -824,43 +824,43 @@ window.Course=(()=>{
         const mcqAns=vp.quiz?.mcq||{};
         const freeAns=vp.quiz?.free||{};
 
-        const cpHtml=cps.length?`<section class="col" style="margin-bottom:18px">
+        const cpHtml=cps.length?`<section class="col mb-3">
           <div class="row sb"><h3>In-video checkpoints</h3><span class="sm num">${cpDone}/${cps.length} correct</span></div>
           ${cps.map((cp,i)=>{
             const a=vp.checkpoints?.[cp.id];
             return`<div class="bm-card">
               <div class="row sb sm"><b>#${i+1} · ${ctx.esc(cp.concept||'Checkpoint')}</b><button type="button" class="ts-pill" data-seek="${cp.review_s||cp.trigger_s}">${fmtTs(cp.trigger_s)}</button></div>
-              <div style="margin-top:6px">${ctx.inl(cp.prompt)}</div>
+              <div class="mt-sm">${ctx.inl(cp.prompt)}</div>
               <div class="check-opts">${(cp.options||[]).map((o,j)=>{
                 const cls=!a?'':j===cp.answer_idx?'ok':j===a.selected_idx?'no':'';
                 return`<button type="button" data-qcp="${ctx.esc(cp.id)}" data-opt="${j}" class="${cls}">${ctx.inl(o)}</button>`;
               }).join('')}</div>
-              ${a?`<p class="sm" style="margin-top:6px"><b class="${a.correct?'good':'bad'}">${a.correct?'Correct.':'Not quite.'}</b> ${ctx.inl(cp.explanation||'')} <button type="button" class="link-btn" data-seek="${cp.review_s||0}">Re-watch ${fmtTs(cp.review_s||0)}</button></p>`:''}
+              ${a?`<p class="sm mt-sm"><b class="${a.correct?'good':'bad'}">${a.correct?'Correct.':'Not quite.'}</b> ${ctx.inl(cp.explanation||'')} <button type="button" class="link-btn" data-seek="${cp.review_s||0}">Re-watch ${fmtTs(cp.review_s||0)}</button></p>`:''}
             </div>`;
           }).join('')}
         </section>`:'';
 
-        const mcqHtml=mcqs.length?`<section class="col" style="margin-bottom:18px">
+        const mcqHtml=mcqs.length?`<section class="col mb-3">
           <div class="row sb"><h3>End-of-video mastery quiz</h3><span class="sm num">${qBest!=null?`Best score: ${qBest}%`:`${mcqs.length} questions`}</span></div>
           ${mcqs.map((q,i)=>{
             const a=mcqAns[q.id];
             return`<div class="bm-card">
               <div class="row sb sm"><b>Q${i+1}${q.concept?` · ${ctx.esc(q.concept)}`:''}</b><button type="button" class="ts-pill" data-seek="${q.review_s||0}">Review ${fmtTs(q.review_s||0)}</button></div>
-              <div style="margin-top:6px">${ctx.inl(q.prompt)}</div>
+              <div class="mt-sm">${ctx.inl(q.prompt)}</div>
               <div class="check-opts">${(q.options||[]).map((o,j)=>{
                 const cls=!a?'':j===q.answer_idx?'ok':j===a.selected_idx?'no':'';
                 return`<button type="button" data-mcq="${ctx.esc(q.id)}" data-opt="${j}" class="${cls}">${ctx.inl(o)}</button>`;
               }).join('')}</div>
-              ${a?`<p class="sm" style="margin-top:6px"><b class="${a.correct?'good':'bad'}">${a.correct?'Correct.':'Needs review.'}</b> ${ctx.inl(q.explanation||'')} <button type="button" class="link-btn" data-seek="${q.review_s||0}">Jump to ${fmtTs(q.review_s||0)}</button></p>`:''}
+              ${a?`<p class="sm mt-sm"><b class="${a.correct?'good':'bad'}">${a.correct?'Correct.':'Needs review.'}</b> ${ctx.inl(q.explanation||'')} <button type="button" class="link-btn" data-seek="${q.review_s||0}">Jump to ${fmtTs(q.review_s||0)}</button></p>`:''}
             </div>`;
           }).join('')}
         </section>`:'';
 
-        const freeHtml=frees.length?`<section class="col" style="margin-bottom:18px">
+        const freeHtml=frees.length?`<section class="col mb-3">
           <h3>Explain it back (Feynman check · Local LLM graded)</h3>
           ${frees.map((f,i)=>{
             const gRes=freeAns[f.id];
-            return`<div class="bm-card col" style="gap:8px">
+            return`<div class="bm-card col gap-1">
               <div class="row sb sm"><b>F${i+1}${f.concept?` · ${ctx.esc(f.concept)}`:''}</b><button type="button" class="ts-pill" data-seek="${f.review_s||0}">Review ${fmtTs(f.review_s||0)}</button></div>
               <div>${ctx.inl(f.prompt)}</div>
               <textarea rows="3" data-fr-in="${ctx.esc(f.id)}" placeholder="Explain this concept in your own words (2–4 sentences)…">${ctx.esc(gRes?.answer||'')}</textarea>
@@ -870,16 +870,16 @@ window.Course=(()=>{
               </div>
               ${gRes?`<div class="feyn-res">
                 <p class="sm">${ctx.inl(gRes.feedback||'')}</p>
-                ${(gRes.strengths||[]).length?`<p class="sm good" style="margin-top:4px"><b>Nailed:</b> ${gRes.strengths.map(x=>ctx.esc(x)).join('; ')}</p>`:''}
-                ${(gRes.missing||[]).length?`<p class="sm bad" style="margin-top:4px"><b>Revisit:</b> ${gRes.missing.map(x=>ctx.esc(x)).join('; ')}</p>`:''}
-                ${f.model_answer?`<details style="margin-top:6px"><summary class="sm">Reference explanation</summary><p class="sm" style="margin-top:4px">${ctx.inl(f.model_answer)}</p></details>`:''}
+                ${(gRes.strengths||[]).length?`<p class="sm good mt-xs"><b>Nailed:</b> ${gRes.strengths.map(x=>ctx.esc(x)).join('; ')}</p>`:''}
+                ${(gRes.missing||[]).length?`<p class="sm bad mt-xs"><b>Revisit:</b> ${gRes.missing.map(x=>ctx.esc(x)).join('; ')}</p>`:''}
+                ${f.model_answer?`<details class="mt-sm"><summary class="sm">Reference explanation</summary><p class="sm mt-xs">${ctx.inl(f.model_answer)}</p></details>`:''}
               </div>`:''}
             </div>`;
           }).join('')}
         </section>`:'';
 
         $('#vp-quiz').innerHTML=`${cpHtml}${mcqHtml}${freeHtml}
-          <div class="row sb" style="padding-top:8px;border-top:1px solid var(--rule)">
+          <div class="row sb divider-top">
             <span class="sm">Want more practice on this lecture?</span>
             <button type="button" id="q-gen" class="sm">+ Generate extra practice questions</button>
           </div>`;
@@ -951,7 +951,7 @@ window.Course=(()=>{
         }
         box.hidden=false;
         const pct=frac!=null?Math.round(100*frac):null;
-        box.innerHTML=`<div class="row sb"><b class="sm">${ctx.esc(stage)}: ${ctx.esc(detail||'Working…')}</b>${pct!=null?`<span class="sm num">${pct}%</span>`:''}</div><div class="prog ${pct==null?'busy':''}" style="margin-top:6px"><i style="${pct!=null?`width:${pct}%`:''}"></i></div>`;
+        box.innerHTML=`<div class="row sb"><b class="sm">${ctx.esc(stage)}: ${ctx.esc(detail||'Working…')}</b>${pct!=null?`<span class="sm num">${pct}%</span>`:''}</div><div class="prog mt-sm ${pct==null?'busy':''}"><i style="${pct!=null?`width:${pct}%`:''}"></i></div>`;
       };
 
       const renderSummary=()=>{
@@ -960,9 +960,9 @@ window.Course=(()=>{
         const sel=selectedConcept!=null?concepts[selectedConcept]:null;
         $('#v-summary').innerHTML=`<h3>${ctx.esc(meta.title)}</h3>
           <p class="sm">${ctx.esc(meta.channel||routeData.route.channel||'')} · Duration ${fmtTs(meta.duration_s)}${meta.transcript_source?` · Transcript: ${ctx.esc(meta.transcript_source)}`:''}${meta.keyframes_count?` · ${meta.keyframes_count} visual slides analyzed`:''} · <a href="${ctx.esc(meta.url)}" target="_blank" rel="noopener">YouTube ↗</a></p>
-          ${g?.tldr?`<p style="margin-top:8px">${ctx.inl(g.tldr)}</p>`:'<p class="sm" style="margin-top:8px">Watch progress, exact resume, and bookmarks are active. Process this lecture locally to unlock main concepts, chapters, slide notes, and synced transcript.</p>'}
-          ${(g?.learning_objectives||[]).length?`<details style="margin-top:8px"><summary class="sm"><b>Learning objectives (${g.learning_objectives.length})</b></summary><ul class="sm" style="margin:6px 0 0;padding-left:18px">${g.learning_objectives.map(o=>`<li>${ctx.inl(o)}</li>`).join('')}</ul></details>`:''}
-          ${concepts.length?`<div style="margin-top:10px"><div class="sm" style="margin-bottom:4px"><b>Main concepts</b> (click to inspect &amp; jump):</div><div class="row" style="gap:6px">${concepts.map((c,i)=>`<button type="button" class="concept-chip ${selectedConcept===i?'on':''}" data-ci="${i}">${ctx.esc(c.name)}</button>`).join('')}</div>${sel?`<div class="concept-card"><div class="row sb"><b>${ctx.esc(sel.name)}</b><div class="row" style="gap:4px">${(sel.timestamps||[sel.first_seen_s]).map(ts=>`<button type="button" class="ts-pill" data-seek="${ts}">${fmtTs(ts)}</button>`).join('')}<button type="button" class="sm" id="ask-concept">Ask deeper →</button></div></div><p class="sm" style="margin-top:6px">${ctx.inl(sel.summary||'')}</p>${sel.formula_or_code?`<pre class="src" style="margin-top:6px">${ctx.esc(sel.formula_or_code)}</pre>`:''}</div>`:''}</div>`:''}`;
+          ${g?.tldr?`<p class="mt-1">${ctx.inl(g.tldr)}</p>`:'<p class="sm mt-1">Watch progress, exact resume, and bookmarks are active. Process this lecture locally to unlock main concepts, chapters, slide notes, and synced transcript.</p>'}
+          ${(g?.learning_objectives||[]).length?`<details class="mt-1"><summary class="sm"><b>Learning objectives (${g.learning_objectives.length})</b></summary><ul class="sm ul-compact">${g.learning_objectives.map(o=>`<li>${ctx.inl(o)}</li>`).join('')}</ul></details>`:''}
+          ${concepts.length?`<div class="mt-2"><div class="sm mb-xs"><b>Main concepts</b> (click to inspect &amp; jump):</div><div class="row gap-sm">${concepts.map((c,i)=>`<button type="button" class="concept-chip ${selectedConcept===i?'on':''}" data-ci="${i}">${ctx.esc(c.name)}</button>`).join('')}</div>${sel?`<div class="concept-card"><div class="row sb"><b>${ctx.esc(sel.name)}</b><div class="row gap-xs">${(sel.timestamps||[sel.first_seen_s]).map(ts=>`<button type="button" class="ts-pill" data-seek="${ts}">${fmtTs(ts)}</button>`).join('')}<button type="button" class="sm" id="ask-concept">Ask deeper →</button></div></div><p class="sm mt-sm">${ctx.inl(sel.summary||'')}</p>${sel.formula_or_code?`<pre class="src mt-sm">${ctx.esc(sel.formula_or_code)}</pre>`:''}</div>`:''}</div>`:''}`;
         $$('[data-ci]',$('#v-summary')).forEach(b=>b.onclick=()=>{const i=+b.dataset.ci;selectedConcept=selectedConcept===i?null:i;renderSummary()});
         $$('[data-seek]',$('#v-summary')).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
         if($('#ask-concept',$('#v-summary')))$('#ask-concept',$('#v-summary')).onclick=()=>{showTab('ask');sendQuestion(`Explain "${sel.name}" clearly using the lecture's examples and intuition.`)};
@@ -970,14 +970,14 @@ window.Course=(()=>{
 
       const renderNotes=()=>{
         const bms=vp.bookmarks||[];
-        $('#vp-notes').innerHTML=`<form id="bm-form" class="col" style="margin-bottom:16px">
+        $('#vp-notes').innerHTML=`<form id="bm-form" class="col mb-3">
           <div class="row sb"><b class="sm">Add note at <span class="num" id="bm-ts">${fmtTs(curTime)}</span></b></div>
           <textarea id="bm-txt" rows="3" placeholder="Jot down a takeaway, equation, or question anchored to this moment…"></textarea>
           <div class="row"><button type="submit" class="go">Save bookmark</button></div>
         </form>
         <div class="col">${bms.length?bms.map(b=>`<div class="bm-card">
           <div class="row sb"><button type="button" class="ts-pill" data-seek="${b.t_s}">${fmtTs(b.t_s)}</button><button type="button" class="sm" data-del-bm="${ctx.esc(b.id)}">Delete</button></div>
-          <div style="margin-top:6px">${ctx.md(b.text)}</div>
+          <div class="mt-sm">${ctx.md(b.text)}</div>
         </div>`).join(''):'<p class="sm">No bookmarks yet. Click <b>+ Bookmark timestamp</b> while watching to save notes anchored to exact seconds.</p>'}</div>`;
 
         $('#bm-form').onsubmit=async e=>{
@@ -1003,16 +1003,16 @@ window.Course=(()=>{
         const vis=(vdata.visuals||[]).filter(v=>v.kind!=='speaker_only'&&(v.description||v.ocr_text||v.code_or_math));
         const chHtml=chs.length?`<div class="col">${chs.map((c,i)=>`<div class="bm-card">
           <div class="row sb"><b>${i+1}. ${ctx.esc(c.title)}</b><button type="button" class="ts-pill" data-seek="${c.start_s||c.start_time||0}">${fmtTs(c.start_s||c.start_time||0)}</button></div>
-          ${c.summary?`<p class="sm" style="margin-top:5px">${ctx.inl(c.summary)}</p>`:''}
-          ${(c.visual_highlights||[]).length?`<ul class="sm" style="margin:6px 0 0;padding-left:18px">${c.visual_highlights.map(h=>`<li>${ctx.inl(h)}</li>`).join('')}</ul>`:''}
+          ${c.summary?`<p class="sm mt-xs">${ctx.inl(c.summary)}</p>`:''}
+          ${(c.visual_highlights||[]).length?`<ul class="sm ul-compact">${c.visual_highlights.map(h=>`<li>${ctx.inl(h)}</li>`).join('')}</ul>`:''}
         </div>`).join('')}</div>`:'<p class="sm">No processed chapters yet. Click <b>Process now</b> to extract chapters, slide/code visual notes, and transcript locally.</p>';
 
-        const visHtml=vis.length?`<details style="margin-top:16px"><summary class="sm"><b>Extracted visual slides, code &amp; diagrams (${vis.length})</b></summary><div class="col" style="margin-top:8px">${vis.map(v=>`<div class="bm-card">
+        const visHtml=vis.length?`<details class="mt-3"><summary class="sm"><b>Extracted visual slides, code &amp; diagrams (${vis.length})</b></summary><div class="col mt-1">${vis.map(v=>`<div class="bm-card">
           <div class="row sb"><div><span class="badge info">${ctx.esc(v.kind)}</span> ${v.title?`<b>${ctx.esc(v.title)}</b>`:''}</div><button type="button" class="ts-pill" data-seek="${v.t_s}">${fmtTs(v.t_s)}</button></div>
           ${v.thumb_file?`<img class="slide-thumb" src="/api/custom-routes/${encR}/thumb/${encV}/${encodeURIComponent(v.thumb_file)}" alt="Slide at ${fmtTs(v.t_s)}" loading="lazy">`:''}
-          ${v.description?`<p class="sm" style="margin-top:5px">${ctx.esc(v.description)}</p>`:''}
-          ${v.code_or_math?`<pre class="src" style="margin-top:6px">${ctx.esc(v.code_or_math)}</pre>`:''}
-          ${v.ocr_text?`<details style="margin-top:4px"><summary class="sm">OCR slide text</summary><pre class="con">${ctx.esc(v.ocr_text)}</pre></details>`:''}
+          ${v.description?`<p class="sm mt-xs">${ctx.esc(v.description)}</p>`:''}
+          ${v.code_or_math?`<pre class="src mt-sm">${ctx.esc(v.code_or_math)}</pre>`:''}
+          ${v.ocr_text?`<details class="mt-xs"><summary class="sm">OCR slide text</summary><pre class="con">${ctx.esc(v.ocr_text)}</pre></details>`:''}
         </div>`).join('')}</div></details>`:'';
 
         $('#vp-outline').innerHTML=chHtml+visHtml;
@@ -1025,7 +1025,7 @@ window.Course=(()=>{
           $('#vp-transcript').innerHTML='<p class="sm">No transcript stored yet. Process this lecture to generate a searchable, click-to-seek timestamped transcript.</p>';
           return;
         }
-        $('#vp-transcript').innerHTML=`<div class="row" style="margin-bottom:10px"><input type="text" id="tr-q" placeholder="Search transcript…"><span class="sm num" id="tr-cnt">${tr.length} lines</span></div><div class="col" id="tr-list" style="gap:4px"></div>`;
+        $('#vp-transcript').innerHTML=`<div class="row mb-1"><input type="text" id="tr-q" placeholder="Search transcript…"><span class="sm num" id="tr-cnt">${tr.length} lines</span></div><div class="col gap-xs" id="tr-list"></div>`;
         const drawList=q=>{
           const ql=(q||'').trim().toLowerCase();
           const filt=ql?tr.filter(s=>(s.text||'').toLowerCase().includes(ql)):tr;
@@ -1053,7 +1053,7 @@ window.Course=(()=>{
           <div class="seg" aria-label="Q&A Scope">${scopeBtn('up_to_now','Up to now')}${scopeBtn('video','Full video')}${scopeBtn('course','Whole course')}</div>
           ${hist.length?`<button type="button" class="sm" id="chat-clr">Clear</button>`:''}
         </div>
-        <div class="row" style="gap:6px;margin:8px 0">
+        <div class="row gap-sm my-1">
           <button type="button" class="sm chip-btn" data-qq="What are the main concepts in this video?">Main concepts?</button>
           <button type="button" class="sm chip-btn" data-qq="Summarize everything covered up to where I am paused.">Summarize so far</button>
           <button type="button" class="sm chip-btn" data-qq="Explain what is being shown on screen right now.">Explain current slide</button>
@@ -1061,10 +1061,10 @@ window.Course=(()=>{
         </div>
         <div class="chat-log" id="chat-log">${hist.length?hist.map((m,i)=>`<div class="chat-msg ${m.role}">
           <div class="row sb sm"><b>${m.role==='user'?'You':'Video Tutor'}</b><span class="num">${m.t_s!=null?`at ${fmtTs(m.t_s)}`:''}${m.role==='assistant'?` · <button type="button" class="link-btn" data-pin="${i}">Pin to notes</button>`:''}</span></div>
-          <div style="margin-top:4px">${m.role==='user'?ctx.esc(m.content):renderAnswerMd(m.content)}</div>
+          <div class="mt-xs">${m.role==='user'?ctx.esc(m.content):renderAnswerMd(m.content)}</div>
         </div>`).join(''):`<p class="sm">Ask anything about this lecture. Answers know your current playback time (both speech and slides on screen) and cite clickable <code>[MM:SS]</code> timestamps.</p>`}</div>
         <form id="chat-form" class="row chat-form">
-          <input type="text" id="chat-in" style="flex:1" placeholder="Ask about what's happening at ${fmtTs(curTime)}…" ${chatBusy?'disabled':''}>
+          <input type="text" id="chat-in" class="grow" placeholder="Ask about what's happening at ${fmtTs(curTime)}…" ${chatBusy?'disabled':''}>
           <button type="submit" class="go" id="chat-go" ${chatBusy?'disabled':''}>${chatBusy?'…':'Ask'}</button>
         </form>`;
 
@@ -1157,7 +1157,7 @@ window.Course=(()=>{
         const fb=$('#yt-fallback');
         if(!fb)return;
         fb.hidden=false;
-        fb.innerHTML=`<p><b>${ctx.esc(msg)}</b></p><p class="sm" style="max-width:44ch">You can still use bookmarks, notes, Q&amp;A, and quizzes here while watching directly on YouTube.</p><a class="sm" href="https://www.youtube.com/watch?v=${encodeURIComponent(vid)}&t=${Math.floor(curTime)}s" target="_blank" rel="noopener">Open on YouTube at ${fmtTs(curTime)} ↗</a>`;
+        fb.innerHTML=`<p><b>${ctx.esc(msg)}</b></p><p class="sm measure">You can still use bookmarks, notes, Q&amp;A, and quizzes here while watching directly on YouTube.</p><a class="sm" href="https://www.youtube.com/watch?v=${encodeURIComponent(vid)}&t=${Math.floor(curTime)}s" target="_blank" rel="noopener">Open on YouTube at ${fmtTs(curTime)} ↗</a>`;
       };
 
       try{
