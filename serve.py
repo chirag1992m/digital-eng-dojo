@@ -1,18 +1,54 @@
 """Local HTTP server for Digital Eng Dojo. Run:  uv run serve.py   then open http://127.0.0.1:8765
 
 Routes, levels, progress, scoring, and job execution live in `engine/` and `routes/<id>/`.
+Custom YouTube course routes live in `engine/video_course/` and persist under `workspace/custom_routes/`.
 This server listens on localhost only and rejects cross-site requests.
 """
-import argparse, http.server, json, mimetypes, pathlib, urllib.parse
+import argparse
+import http.server
+import json
+import mimetypes
+import pathlib
+import threading
+import time
+import urllib.parse
+import uuid
+
 from engine.harness import ROOT, WORK
 from engine.progress import ProgressStore
 from engine.routes import RouteRegistry
 from engine.runner import Runner
+from engine.video_course.llama_manager import LlamaServerManager, scan_local_ggufs
+from engine.video_course.providers import LocalModelClient, check_prerequisites
+from engine.video_course.store import CustomRouteStore
+from engine.video_course.verify import discover_playlist, verify_course_playlist
 
 REG = RouteRegistry(ROOT)
 STORE = ProgressStore(WORK, REG)
-RUNNER = Runner(ROOT, WORK, REG, STORE)
+CUSTOM_STORE = CustomRouteStore(WORK)
+LLAMA_MGR = LlamaServerManager()
+MODEL_CLIENT = LocalModelClient(LLAMA_MGR)
+RUNNER = Runner(ROOT, WORK, REG, STORE, on_before_gpu_job=LLAMA_MGR.release_gpu_for_other_work)
 PORT = 8765
+
+# Short-lived in-memory preview cache so `/create` enforces server-side Course Verification Gate results.
+_PREVIEW_LOCK = threading.Lock()
+_PREVIEWS = {}  # token -> {"at": float, "playlist": dict, "verification": dict}
+
+CSP = (
+    "default-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "script-src 'self' https://www.youtube.com https://s.ytimg.com; "
+    "frame-src https://www.youtube.com https://www.youtube-nocookie.com; "
+    "img-src 'self' data: https://i.ytimg.com https://i9.ytimg.com https://yt3.ggpht.com; "
+    "frame-ancestors 'none'"
+)
+
+
+def _prune_previews():
+    cutoff = time.time() - 1800
+    for k in [k for k, v in _PREVIEWS.items() if v["at"] < cutoff]:
+        _PREVIEWS.pop(k, None)
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -29,15 +65,25 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def send(self, code, body, ctype="application/json"):
         if not isinstance(body, bytes):
-            body = json.dumps(body).encode()
+            body = json.dumps(body).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", CSP)
         self.end_headers()
         self.wfile.write(body)
+
+    def read_json_body(self, limit=2_000_000):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            return None, (413, {"error": "too large"})
+        try:
+            raw = self.rfile.read(n) if n > 0 else b"{}"
+            return json.loads(raw or b"{}"), None
+        except ValueError:
+            return None, (400, {"error": "invalid JSON body"})
 
     def do_GET(self):
         if not self.allowed():
@@ -47,11 +93,12 @@ class H(http.server.BaseHTTPRequestHandler):
 
         if u.path == "/api/state":
             routes = [
-                {**r, "summary": STORE.route_summary(r["id"]), "gallery": REG.gallery(r["id"])}
+                {**r, "kind": r.get("kind", "lab"), "summary": STORE.route_summary(r["id"]), "gallery": REG.gallery(r["id"])}
                 for r in REG.routes
             ]
             return self.send(200, {
                 "routes": routes,
+                "custom_routes": CUSTOM_STORE.list_routes_with_summaries(),
                 "missions": REG.levels(),
                 "refs": REG.refs(),
                 "progress": STORE.all_progress(),
@@ -63,6 +110,69 @@ class H(http.server.BaseHTTPRequestHandler):
                 "race": STORE.load_race(),
             })
 
+        # ---- Custom YouTube Course Route GET endpoints ----
+        if u.path == "/api/custom-routes":
+            return self.send(200, {"routes": CUSTOM_STORE.list_routes_with_summaries()})
+
+        if u.path == "/api/custom-routes/settings":
+            settings = CUSTOM_STORE.get_settings()
+            extra_dirs = (settings.get("processing") or {}).get("model_scan_dirs") or []
+            return self.send(200, {
+                "settings": settings,
+                "health": check_prerequisites(settings, LLAMA_MGR),
+                "ggufs": scan_local_ggufs(extra_dirs),
+            })
+
+        if u.path == "/api/custom-routes/health":
+            settings = CUSTOM_STORE.get_settings()
+            return self.send(200, check_prerequisites(settings, LLAMA_MGR))
+
+        parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
+        if len(parts) >= 3 and parts[0] == "api" and parts[1] == "custom-routes":
+            rid = parts[2]
+            if not CUSTOM_STORE.has_route(rid):
+                return self.send(404, {"error": "no such custom route"})
+
+            if len(parts) == 3:
+                route = CUSTOM_STORE.get_route(rid)
+                videos = CUSTOM_STORE.list_videos(rid)
+                prog = CUSTOM_STORE.get_progress(rid)
+                enriched = []
+                for v in videos:
+                    vp = CUSTOM_STORE._normalize_vp((prog.get("videos") or {}).get(v["id"]) or {})
+                    guide = CUSTOM_STORE.get_study_guide(rid, v["id"]) if v.get("has_study_guide") else None
+                    enriched.append({
+                        **v,
+                        "progress": vp,
+                        "scores": CUSTOM_STORE.video_scores(rid, v["id"], vp=vp, guide=guide),
+                    })
+                return self.send(200, {
+                    "route": route,
+                    "summary": CUSTOM_STORE.route_summary(rid),
+                    "videos": enriched,
+                    "progress": prog,
+                })
+
+            if len(parts) == 5 and parts[3] == "video":
+                vid = parts[4]
+                meta = CUSTOM_STORE.get_video_meta(rid, vid)
+                if not meta:
+                    return self.send(404, {"error": "no such video in route"})
+                vp = CUSTOM_STORE.get_video_progress(rid, vid)
+                guide = CUSTOM_STORE.get_study_guide(rid, vid)
+                return self.send(200, {
+                    "meta": meta,
+                    "progress": vp,
+                    "scores": CUSTOM_STORE.video_scores(rid, vid, vp=vp, guide=guide),
+                    "study_guide": guide,
+                    "transcript": CUSTOM_STORE.get_transcript(rid, vid),
+                    "visuals": CUSTOM_STORE.get_visuals(rid, vid),
+                    "chat": CUSTOM_STORE.get_chat(rid, vid),
+                })
+
+            return self.send(404, {"error": "not found"})
+
+        # ---- Built-in Lab Route GET endpoints ----
         if u.path == "/api/code" and REG.has_level(q.get("id", "")):
             return self.send(200, STORE.read_code(q["id"]))
 
@@ -80,7 +190,6 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.stream(int(q.get("job", 0)))
 
         # Route-scoped lesson scripts: /routes/<rid>/lessons/<file>.js
-        parts = [p for p in u.path.split("/") if p]
         if len(parts) == 4 and parts[0] == "routes" and parts[2] == "lessons":
             lf = REG.lesson_file(parts[1], parts[3])
             if lf:
@@ -119,25 +228,208 @@ class H(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def do_DELETE(self):
+        if not self.allowed() or self.headers.get("X-Lab") != "1":
+            return self.send(403, {"error": "local requests only"})
+        u = urllib.parse.urlparse(self.path)
+        parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
+        if len(parts) == 3 and parts[0] == "api" and parts[1] == "custom-routes":
+            rid = parts[2]
+            if not CUSTOM_STORE.delete_route(rid):
+                return self.send(404, {"error": "no such custom route"})
+            return self.send(200, {"deleted": rid})
+        return self.send(404, {"error": "not found"})
+
     def do_POST(self):
         # A custom header cannot be sent cross-site without a CORS preflight, which this server never answers.
         if not self.allowed() or self.headers.get("X-Lab") != "1":
             return self.send(403, {"error": "local requests only"})
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 2_000_000:
-            return self.send(413, {"error": "too large"})
-        b = json.loads(self.rfile.read(n) or b"{}")
+        b, err = self.read_json_body()
+        if err:
+            return self.send(*err)
 
-        if self.path == "/api/stop":
+        u = urllib.parse.urlparse(self.path)
+        path = u.path
+
+        # ---- Custom YouTube Course Route POST endpoints ----
+        if path == "/api/custom-routes/settings":
+            updated = CUSTOM_STORE.update_settings(b.get("settings", b))
+            extra_dirs = (updated.get("processing") or {}).get("model_scan_dirs") or []
+            return self.send(200, {
+                "settings": updated,
+                "health": check_prerequisites(updated, LLAMA_MGR),
+                "ggufs": scan_local_ggufs(extra_dirs),
+            })
+
+        if path == "/api/custom-routes/models/action":
+            settings = CUSTOM_STORE.get_settings()
+            slot = b.get("slot", "llm")
+            action = b.get("action", "status")
+            try:
+                if action == "stop":
+                    LLAMA_MGR.stop_slot(slot)
+                    return self.send(200, {"ok": True, "health": check_prerequisites(settings, LLAMA_MGR)})
+                if action == "start":
+                    ep = LLAMA_MGR.ensure_slot(slot, settings)
+                    return self.send(200, {"ok": True, "endpoint": ep, "health": check_prerequisites(settings, LLAMA_MGR)})
+                if action == "test":
+                    if slot == "embeddings":
+                        vecs = MODEL_CLIENT.embed_texts(settings, ["hello dojo"])
+                        return self.send(200, {
+                            "ok": bool(vecs),
+                            "reply": f"Embedding dim = {len(vecs[0])}" if vecs else "Embeddings disabled",
+                            "health": check_prerequisites(settings, LLAMA_MGR),
+                        })
+                    reply = MODEL_CLIENT.chat_text(
+                        slot,
+                        settings,
+                        [{"role": "user", "content": "Reply with exactly: OK"}],
+                        temperature=0.0,
+                        max_tokens=16,
+                        timeout=120,
+                    )
+                    return self.send(200, {"ok": True, "reply": reply[:120], "health": check_prerequisites(settings, LLAMA_MGR)})
+                return self.send(400, {"error": f"Unknown action: {action}"})
+            except Exception as e:
+                return self.send(400, {"error": str(e), "health": check_prerequisites(settings, LLAMA_MGR)})
+
+        if path == "/api/custom-routes/preview":
+            url = b.get("url", "")
+            settings = CUSTOM_STORE.get_settings()
+            try:
+                playlist = discover_playlist(url, settings)
+            except Exception as e:
+                return self.send(400, {"error": str(e)})
+            health = check_prerequisites(settings, LLAMA_MGR)
+            llm_client = MODEL_CLIENT if health["llm_ready_or_configured"] else None
+            ver = verify_course_playlist(playlist, settings, llm_client=llm_client)
+            token = uuid.uuid4().hex
+            with _PREVIEW_LOCK:
+                _prune_previews()
+                _PREVIEWS[token] = {"at": time.time(), "playlist": playlist, "verification": ver}
+            return self.send(200, {
+                "preview_token": token,
+                "playlist": playlist,
+                "verification": ver,
+                "health": health,
+            })
+
+        if path == "/api/custom-routes":
+            settings = CUSTOM_STORE.get_settings()
+            token = b.get("preview_token")
+            entry = None
+            if token:
+                with _PREVIEW_LOCK:
+                    entry = _PREVIEWS.get(token)
+            if entry:
+                playlist, ver = entry["playlist"], entry["verification"]
+            else:
+                url = b.get("url", "")
+                try:
+                    playlist = discover_playlist(url, settings)
+                except Exception as e:
+                    return self.send(400, {"error": str(e)})
+                health = check_prerequisites(settings, LLAMA_MGR)
+                llm_client = MODEL_CLIENT if health["llm_ready_or_configured"] else None
+                ver = verify_course_playlist(playlist, settings, llm_client=llm_client)
+
+            if not ver.get("can_create"):
+                return self.send(400, {
+                    "error": ver.get("reason") or "Playlist did not pass the Course Verification Gate.",
+                    "verification": ver,
+                })
+            if ver.get("requires_confirmation") and not b.get("confirmed_borderline"):
+                return self.send(409, {
+                    "error": "This playlist was flagged as borderline educational content. Please confirm before creating.",
+                    "verification": ver,
+                })
+
+            preset = b.get("preset", "full")
+            if preset not in ("full", "audio_llm", "captions_llm"):
+                preset = "full"
+            proc_defaults = settings.get("processing") or {}
+            asr_defaults = settings.get("asr") or {}
+            opts = {
+                "keep_thumbnails": bool(b.get("keep_thumbnails", proc_defaults.get("keep_thumbnails", False))),
+                "video_quality": b.get("video_quality") or proc_defaults.get("video_quality", "480p"),
+                "asr_mode": "youtube_captions" if preset == "captions_llm" else (b.get("asr_mode") or asr_defaults.get("mode", "smart_hybrid")),
+            }
+            try:
+                route = CUSTOM_STORE.create_route(
+                    playlist,
+                    ver,
+                    selected_video_ids=b.get("selected_video_ids"),
+                    preset=preset,
+                    options=opts,
+                )
+            except Exception as e:
+                return self.send(400, {"error": str(e)})
+            if token:
+                with _PREVIEW_LOCK:
+                    _PREVIEWS.pop(token, None)
+            return self.send(200, {"route": {**route, "summary": CUSTOM_STORE.route_summary(route["id"])}})
+
+        parts = [urllib.parse.unquote(p) for p in path.split("/") if p]
+        if len(parts) >= 3 and parts[0] == "api" and parts[1] == "custom-routes":
+            rid = parts[2]
+            if not CUSTOM_STORE.has_route(rid):
+                return self.send(404, {"error": "no such custom route"})
+
+            if len(parts) == 4 and parts[3] == "delete":
+                CUSTOM_STORE.delete_route(rid)
+                return self.send(200, {"deleted": rid})
+
+            if len(parts) == 4 and parts[3] == "reset-progress":
+                prog = CUSTOM_STORE.reset_course_progress(rid)
+                return self.send(200, {"progress": prog, "summary": CUSTOM_STORE.route_summary(rid)})
+
+            if len(parts) == 6 and parts[3] == "video":
+                vid, action = parts[4], parts[5]
+                if not CUSTOM_STORE.get_video_meta(rid, vid):
+                    return self.send(404, {"error": "no such video in route"})
+
+                if action == "progress":
+                    vp = CUSTOM_STORE.record_playback(
+                        rid,
+                        vid,
+                        current_s=b.get("current_s"),
+                        interval=b.get("interval"),
+                        duration_s=b.get("duration_s"),
+                        playback_rate=b.get("playback_rate"),
+                        completed=b.get("completed"),
+                        auto_pause_checkpoints=b.get("auto_pause_checkpoints"),
+                    )
+                    return self.send(200, {
+                        "progress": vp,
+                        "scores": CUSTOM_STORE.video_scores(rid, vid, vp=vp),
+                        "summary": CUSTOM_STORE.route_summary(rid),
+                    })
+
+                if action == "bookmarks":
+                    op = b.get("op", "add")
+                    if op == "delete":
+                        bms = CUSTOM_STORE.delete_bookmark(rid, vid, b.get("bookmark_id", ""))
+                    else:
+                        if not (b.get("text") or "").strip():
+                            return self.send(400, {"error": "Bookmark note cannot be empty."})
+                        bms = CUSTOM_STORE.add_bookmark(
+                            rid, vid, b.get("t_s", 0), b.get("text", ""), pinned_from_chat=bool(b.get("pinned_from_chat"))
+                        )
+                    return self.send(200, {"bookmarks": bms})
+
+            return self.send(404, {"error": "not found"})
+
+        # ---- Built-in Lab Route POST endpoints ----
+        if path == "/api/stop":
             RUNNER.stop("Stopped by you.")
             return self.send(200, {})
 
-        if self.path == "/api/watched":
+        if path == "/api/watched":
             if "ids" in b:
                 return self.send(200, {"watched": STORE.add_watched_batch(b["ids"])})
             return self.send(200, {"watched": STORE.set_watched(b.get("id", ""), bool(b.get("watched", True)))})
 
-        if self.path == "/api/reset-curriculum":
+        if path == "/api/reset-curriculum":
             rid = b.get("route")
             if rid is not None and not REG.has_route(rid):
                 return self.send(404, {"error": "no such route"})
@@ -148,18 +440,18 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(404, {"error": "no such mission"})
         m = REG.level(mid)
 
-        if self.path == "/api/code":
+        if path == "/api/code":
             return self.send(200, {"hash": STORE.write_code(mid, b["code"])})
-        if self.path == "/api/hint":
+        if path == "/api/hint":
             return self.send(200, STORE.reveal_hint(mid))
-        if self.path == "/api/solution":
+        if path == "/api/solution":
             return self.send(200, STORE.peek_solution(mid))
-        if self.path == "/api/diagnose":
+        if path == "/api/diagnose":
             code, payload = STORE.commit_diagnosis(mid, b.get("guesses"))
             return self.send(code, payload)
-        if self.path == "/api/reset":
+        if path == "/api/reset":
             return self.send(200, STORE.reset_level(mid))
-        if self.path == "/api/run":
+        if path == "/api/run":
             known = {k["id"]: k for k in m.get("knobs", [])}
             knobs = {k: v for k, v in b.get("knobs", {}).items() if k in known}
             if b.get("lesson"):
@@ -186,6 +478,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     PORT = ap.parse_args().port
+    CUSTOM_STORE.cleanup_orphaned_tmp()
     srv = Server(("127.0.0.1", PORT), H)
     RUNNER.boot()
     print(f"Digital Eng Dojo: http://127.0.0.1:{PORT}   (your code: {WORK})", flush=True)
@@ -194,4 +487,5 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        LLAMA_MGR.shutdown()
         RUNNER.shutdown()

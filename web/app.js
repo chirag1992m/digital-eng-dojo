@@ -101,10 +101,13 @@ function routesHub(){cur?.leave?.();cur=null;document.title='Digital Eng Dojo';
      </div>
      <div class="row"><button class="go" data-nav="#route/${r.id}">Open Game →</button><button data-nav="#route/${r.id}/learn">Open Curriculum</button></div>
    </article>`}).join('');
- app.innerHTML=`<header class="top"><h2>Digital Eng Dojo</h2><span class="sm num">${totPassed} of ${S.missions.length} missions passed</span><span class="sm num">${totWatched} lessons watched</span><button id="th">Light / dark</button></header>
- <main class="hub"><h1>Choose a route.</h1><p class="lead">Watch core systems animate step by step, write the missing implementation from scratch, commit to predictions, and settle them with real runs on your machine.</p>
- <div class="routes-grid">${cards}</div></main>`;
- $('#th').onclick=theme;$$('[data-nav]').forEach(b=>b.onclick=()=>location.hash=b.dataset.nav);scrollTo(0,0)}
+ const customCards=window.Course?Course.renderHubCards(S.custom_routes||[]):'';
+ app.innerHTML=`<header class="top"><h2>Digital Eng Dojo</h2><span class="sm num">${totPassed} of ${S.missions.length} missions passed</span><span class="sm num">${totWatched} lessons watched</span><button id="lm" class="sm">Local models</button><button id="th">Light / dark</button></header>
+ <main class="hub"><div class="row sb"><h1>Choose a route.</h1><button class="go" id="new-course">+ Make your own route</button></div><p class="lead">Watch core systems animate step by step, write the missing implementation from scratch, commit to predictions, or turn any YouTube course playlist into a local interactive dojo.</p>
+ <div class="routes-grid">${cards}${customCards}</div></main>`;
+ $('#th').onclick=theme;$$('[data-nav]').forEach(b=>b.onclick=()=>location.hash=b.dataset.nav);
+ if(window.Course){$('#lm').onclick=()=>Course.openSettings();$('#new-course').onclick=()=>Course.openWizard();Course.bindHub(app)}
+ scrollTo(0,0)}
 
 /* ---- 2. Route Curriculum Home (#route/<rid>/learn) ---- */
 async function syllabus(rid){cur?.leave?.();cur=null;const R=RBY[rid];await ensureLessons(rid);document.title=`Curriculum · ${R.title} · Digital Eng Dojo`;
@@ -298,6 +301,11 @@ async function mission(id){cur?.leave?.();const m=BY[id],rid=m.route,inc=m.kind=
 function route(){
   const raw=location.hash.slice(1),[h,qs]=raw.split('?'),q=new URLSearchParams(qs||''),seg=h.split('/').filter(Boolean);
   if(!seg.length)return routesHub();
+  if(seg[0]==='course'&&seg[1]&&window.Course){
+    cur?.leave?.();
+    cur=Course.route(seg,q);
+    return;
+  }
   if(seg[0]==='route'&&RBY[seg[1]]){
     const rid=seg[1];
     if(seg.length===2)return routeHome(rid);
@@ -316,10 +324,16 @@ function route(){
   routesHub();
 }
 
-(async()=>{
-  try{S=await api('state')}catch(e){app.innerHTML='<p style="padding:24px">Could not reach the server. Please make sure it is running and reload.</p>';return}
+async function refreshState(){
+  S=await api('state');
   RBY=Object.fromEntries(S.routes.map(r=>[r.id,r]));
   BY=Object.fromEntries(S.missions.map(m=>[m.id,m]));
+  return S;
+}
+
+(async()=>{
+  try{await refreshState()}catch(e){app.innerHTML='<p style="padding:24px">Could not reach the server. Please make sure it is running and reload.</p>';return}
+  if(window.Course)Course.init({app,api,toast,esc,inl,md,theme,refreshState,reroute:route});
   addEventListener('hashchange',route);
   route();
 })();
