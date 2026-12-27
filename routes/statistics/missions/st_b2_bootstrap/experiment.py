@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_heart
 from stat_lab.math_utils import norm_ppf
 
 
@@ -97,7 +98,33 @@ def run(m, lab, n=20):
     lab.metric("Studentized-t coverage (mean)", stud_pct, "%", "nominal 95%")
     lab.metric("Jackknife-corrected var", mean_jk_var, "", f"biased 1/n: {mean_raw_var:.2f}, true: {true_norm_var:.2f}")
 
+    _real_data(m, lab)
     lab.answer("norm_cov", round(norm_pct, 1))
     lab.answer("stud_cov", round(stud_pct, 1))
     ok = stud_pct > norm_pct + 4.0 and stud_pct > perc_pct + 3.0 and jk_err < raw_err and max_unbias_diff < 1e-9
     lab.goal(ok, f"Studentized-t covered {stud_pct:.1f}% vs percentile {perc_pct:.1f}% and normal {norm_pct:.1f}%; jackknife eliminated the 1/n variance bias.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    H = load_heart()
+    x = H["serum_creatinine"][H["DEATH_EVENT"] == 1][:40]
+    boot = m.bootstrap_samples(x, np.mean, n_boot=2000, seed=0)
+    mean, se = float(np.mean(x)), float(np.std(x, ddof=1) / np.sqrt(len(x)))
+    cis = {
+        "normal formula": (mean - 1.96 * se, mean + 1.96 * se),
+        "percentile": m.percentile_ci(boot),
+        "basic": m.basic_ci(mean, boot),
+        "studentized": m.studentized_ci(x, np.mean, n_boot=400, n_inner=40, seed=0),
+    }
+    lab.chart("real_heart", f"Real data: 95% interval for mean creatinine (40 patients who died, mean {mean:.2f} mg/dL)", "method", "distance from the mean (mg/dL)", kind="bar")
+    for name, (lo, hi) in cis.items():
+        lab.bar("real_heart", name, mean - lo, "reach below")
+        lab.bar("real_heart", name, hi - mean, "reach above")
+    lo, hi = cis["studentized"]
+    jk = m.jackknife_bias_se(x, lambda a: float(np.std(a)))
+    lab.metric("Creatinine: studentized reach above / below", (hi - mean) / (mean - lo), "x", f"interval {lo:.2f} to {hi:.2f}; percentile {cis['percentile'][0]:.2f} to {cis['percentile'][1]:.2f}")
+    lab.metric("Creatinine SD: jackknife bias", jk["bias"], "mg/dL", f"{jk['estimate']:.2f} corrected to {jk['corrected']:.2f}")

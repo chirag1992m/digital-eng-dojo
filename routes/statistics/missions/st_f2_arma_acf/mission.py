@@ -39,5 +39,7 @@ Implement four time-series primitives in pure NumPy:
 **2. Picking the right `p` matters for multi-step forecasting.** Compare `ar_order = 1`, `2`, and `5`: AR(1) misses the negative lag-2 feedback and underperforms; AR(2) captures the oscillation and beats naive persistence across all horizons; AR(5) adds 3 noise parameters with no extra gain.
 
 **3. Non-stationary levels fabricate correlations.** Independent random walks drift monotonically for long stretches, so OLS on levels flags ~75–80% of unrelated pairs as "statistically significant" (`|t| > 2`) with huge `R²`. First-differencing restores stationary i.i.d. increments and immediately brings the false-positive rate back to the nominal ~5%.
+
+**On real data.** Monthly changes in CO2 at Mauna Loa have autocorrelation **0.92** at lag 12: plants breathe on a yearly schedule. AR(2) misses the seasons entirely, and AR(24) reproduces them. Yet over ten years both fall about **6 ppm** short (6.5 against 6.0), because emissions kept growing and a stationary model assumes the average change stays put. Matching the wiggles is not the same as predicting the level.
 """,
 )

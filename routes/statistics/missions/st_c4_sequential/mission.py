@@ -49,5 +49,7 @@ Both sequential defenses keep the A/A false-positive rate strictly at or below `
 
 - **O'Brien-Fleming (alpha spending)** requires fixing a maximum horizon `N` (and spends almost zero α on early looks, demanding extreme z-scores early while staying closer to a fixed test near the end).
 - **mSPRT** needs *no* pre-committed number of looks or maximum sample size at all: because the mixture likelihood ratio `Lambda_n` is a nonnegative martingale with expectation `1` under `H_0`, Ville's inequality guarantees `P(sup_n Lambda_n >= 1/α) <= α` forever—even if you inspect the test after every single user!
+
+**On real data.** The peeking problem appears with real outcomes too. We split 45,211 real bank sales calls into random arms, so there was no effect to find, and looked 14 times. Stopping at the first p < 0.05 declares a winner in **21%** of 400 replays. O'Brien-Fleming boundaries give **2.5%** and the always-valid p-value **1.5%**, both safely under 5%.
 """,
 )

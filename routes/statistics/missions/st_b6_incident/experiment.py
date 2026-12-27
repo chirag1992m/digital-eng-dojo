@@ -1,6 +1,7 @@
 import math
 import pathlib
 import numpy as np
+from stat_lab.real import load_parkinsons
 from engine.harness import load_module
 
 CAUSE = "Individual observations were resampled i.i.d. instead of resampling whole clusters"
@@ -76,4 +77,23 @@ def run(m, lab, obs_per_cluster=10):
     lab.metric("Clustered CI coverage", cur_c, "%", f"healthy: {ref_c:.1f}% (avg width {cur_w:.2f} vs {ref_w:.2f})")
     lab.metric("Small-sample (n=8) coverage", cur_s, "%", f"healthy: {ref_s:.1f}% (nominal 95%)")
     lab.metric("Bootstrap SE / Analytic SE", cur_se, "%", f"healthy: {ref_se:.1f}% (ideal 100%)")
+    _real_data(m, lab)
     lab.answer("cause", CAUSE)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    good = load_module(pathlib.Path(__file__).resolve().parent / "solution.py", "healthy_st_b6_real")
+    X, _, speaker, names = load_parkinsons()
+    x = X[:, names.index("HNR")]
+    lab.chart("real_voice", "Real data: 95% interval for mean voice clarity (195 recordings, only 32 speakers)", "pipeline", "interval width (dB)", kind="bar")
+    out = {}
+    for name, mod in (("this code", m), ("healthy reference", good)):
+        lo, hi = mod.cluster_bootstrap_ci(x, speaker, n_boot=1000, seed=0)
+        out[name] = (lo, hi)
+        lab.bar("real_voice", name, hi - lo, "95% CI width")
+    a, b = out["this code"], out["healthy reference"]
+    lab.metric("Voice clarity: CI width (this code)", a[1] - a[0], "dB", f"{a[0]:.1f} to {a[1]:.1f}; healthy = {b[0]:.1f} to {b[1]:.1f}, {(b[1] - b[0]) / (a[1] - a[0]):.1f}x as wide")

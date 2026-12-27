@@ -32,5 +32,7 @@ On `1e9 + N(0, 1)`, squaring each number lands near `1e18` — right at the edge
 Under **2% contamination**, the ordinary sample mean has a **breakdown point of 0%**: just 3 outliers in 150 draws blow its RMSE up to **~11.5 ms** (nearly 30× worse than the clean standard error `5 / √150 ≈ 0.41 ms`).
 
 Both **10% trimmed mean** and **median-of-means (11 blocks)** isolate the outliers and hold RMSE near **0.45–0.65 ms**. Try increasing the contamination knob to **5%** (~7.5 outliers per 150 draws): once outliers touch more than half of the 11 blocks, median-of-means begins to break down (showing why `num_blocks` must exceed twice the outlier count), whereas 10% trimming still discards 15 values per tail.
+
+**On real data.** The 1,780 magnitude 5+ earthquakes of 2023 are far wilder than any contamination knob. The two strongest released **28%** of all the energy, excess kurtosis is over **400**, and the running mean never settles: it starts high after the February earthquakes in Turkey and drifts down for the rest of the year. The median quake has under 4% of the mean energy. Robust estimates are steadier, but notice what they answer: if you want the *total* energy, the outliers are the signal, and trimming them away is wrong.
 """,
 )

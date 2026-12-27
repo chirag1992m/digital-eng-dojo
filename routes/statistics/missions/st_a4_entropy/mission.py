@@ -38,5 +38,7 @@ Implement five core discrete information measures (all defaulting to `base=2.0`,
 **Jensen–Shannon divergence** averages both directions toward the midpoint $M = \\frac{1}{2}(P + Q)$, giving a symmetric, bounded distance in `[0, 1]` bits even when distributions have disjoint support.
 
 Finally, on the symmetric parabola `Y = X² + ε`, positive and negative slopes cancel so **Pearson `r ≈ 0`**. Because **mutual information** $I(X; Y) = D_{\\mathrm{KL}}(P_{XY} \\| P_X P_Y)$ checks whether the full joint distribution factorizes, it easily recovers the nonlinear dependence in bits.
+
+**On real data.** Whether one of 8,124 catalogued mushrooms is poisonous is worth **0.999 bits**, almost a fair coin. Smell alone supplies **0.91** of them. The next best trait, spore colour, gives **0.48**; cap shape gives only **0.05**, and veil type gives exactly **0** because every mushroom in the table has the same one. (This describes the dataset. It is not a foraging guide.)
 """,
 )

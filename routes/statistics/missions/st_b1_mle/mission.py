@@ -31,5 +31,7 @@ The Cramér-Rao lower bound sets the speed limit for unbiased estimation: no reg
 **Why Gamma MLE crushes Method of Moments.** Method of Moments only uses the first two sample moments (`mean` and `var`). On a skewed Gamma distribution (`k = 1.5`), heavy right-tail draws make the sample variance noisy, wasting roughly **half** of your data—its relative efficiency sits near `50%` (you would need twice as many samples to match MLE precision). By using `mean(log(x))`, the sufficient statistic for `k`, MLE achieves the Cramér-Rao lower bound (~`100%` efficiency).
 
 Try the **shape knob**: as `k` drops to `0.8` (more skewed), Method of Moments loses even more efficiency (~`30%`); as `k` rises to `4.0` (closer to Gaussian, where mean and variance *are* sufficient), MoM catches up toward ~`75%`.
+
+**On real data.** Magnitude 5+ earthquakes in 2023 arrived at a fitted rate of **4.9 a day**, but a Poisson process is the wrong model: the variance of the daily counts is **4.5×** the mean, and one day in December had 62. The Gamma fit to waiting times between magnitude 6+ quakes says the same thing, with shape **0.69 ± 0.07** where memoryless waiting would give 1. Aftershocks cluster. Maximum likelihood always returns an answer, so checking the model is still your job.
 """,
 )

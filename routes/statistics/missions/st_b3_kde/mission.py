@@ -30,5 +30,7 @@ The catch is choosing the **bandwidth `h`**. **Silverman's rule of thumb** assum
 **Why Silverman's rule fails on bimodal data.** Silverman's formula `0.9 * min(std, IQR / 1.34) * n^(-1/5)` was derived assuming a single Gaussian peak. Here the two separated modes inflate the global standard deviation to `~2.5` (more than `7x` wider than each component's `sigma = 0.35`), so Silverman chooses `h ~ 0.72` and smears both peaks flat!
 
 **Why self-exclusion in LOO-CV is non-negotiable.** If you leave the diagonal `K(0)` in the density estimate, `p(x_i)` contains a `K(0) / (n h)` spike that shoots to `+inf` as `h -> 0`, tricks naive log-likelihood into collapsing `h -> 0`, and memorizes every single data point. Zeroing the diagonal fixes the objective completely.
+
+**On real data.** Total sulfur dioxide in 600 real wines has **two** peaks, because red wines average 46 mg/L and white wines 138. Silverman's rule (`h = 14.3`) and cross-validation (`h = 9.6`) both find them. A bandwidth of 50 merges them into one hump, hiding the most important fact about the data. The dips and bumps describe a mixture, which no single mean could.
 """,
 )

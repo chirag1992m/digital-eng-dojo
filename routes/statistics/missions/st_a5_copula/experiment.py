@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_tumour_size, load_wine
 from stat_lab.math_utils import norm_ppf
 
 
@@ -119,6 +120,7 @@ def run(m, lab, df=3):
     lab.metric(f"99th-pct tail dep (t, df={df})", t_tail[0.99], "%", f"95th-pct: {t_tail[0.95]:.1f}%")
     lab.metric("Single outlier: Pearson r", pr_out, "", f"Spearman {sr_out:.2f}, Kendall {kt_out:.2f}")
 
+    _real_data(m, lab)
     lab.answer("t_tail_99", t_tail[0.99])
     lab.answer("outlier_pearson", pr_out)
 
@@ -135,3 +137,26 @@ def run(m, lab, df=3):
         ok,
         f"At q=0.99, t(df={df}) tail dep {t_tail[0.99]:.1f}% vs Gaussian {g_tail[0.99]:.1f}%; exp(3x) Spearman={sr_exp:.2f}; 1 outlier drops Pearson to {pr_out:.2f} (Spearman {sr_out:.2f}).",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    radius, area = load_tumour_size()
+    W, white = load_wine()
+    w = {k: v[white == 1][:600] for k, v in W.items()}
+    pairs = {
+        "tumour radius vs area": (radius, area),
+        "wine: free vs total SO2": (w["free sulfur dioxide"], w["total sulfur dioxide"]),
+        "wine: sugar vs density": (w["residual sugar"], w["density"]),
+    }
+    lab.chart("real_pairs", "Real data: three views of dependence", "pair", "coefficient", kind="bar")
+    out = {}
+    for name, (a, b) in pairs.items():
+        out[name] = (m.pearson_r(a, b), m.spearman_rho(a, b), m.kendall_tau(a, b), m.upper_tail_dependence(a, b, q=0.95))
+        for label, v in zip(("Pearson", "Spearman", "Kendall", "upper tail (q = 0.95)"), out[name]):
+            lab.bar("real_pairs", name, v, label)
+    s, d = out["wine: free vs total SO2"], out["wine: sugar vs density"]
+    lab.metric("Wine SO2: upper tail dependence", s[3], "", f"Pearson {s[0]:.2f}; sugar and density have Pearson {d[0]:.2f}, tail {d[3]:.2f}")

@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_heart
 
 
 def _ess(chain):
@@ -128,7 +129,48 @@ def run(m, lab, n_leapfrog=12):
     lab.metric("Banana q₀ spread (HMC)", float(np.std(ban_hmc[:, 0])), "", f"true SD = {math.sqrt(v0):.2f} (RWMH = {np.std(ban_rw[:, 0]):.2f})")
     lab.metric("Banana acceptance (HMC)", ban_acc * 100.0, "%", f"eps = 0.06, L = {n_leapfrog}")
 
+    _real_data(m, lab)
     lab.answer("hmc_ratio", ratio_12)
     lab.answer("hmc_acc", hmc_stats[12]["acc"])
     lab.goal(ratio_sel >= 5.0 and sel["acc"] > 70.0,
              f"HMC (L={n_leapfrog}) achieved {ratio_sel:.1f}× RWMH ESS/eval ({sel['ess_per_k']:.1f} vs {rw_ess_per_k:.1f}) at {sel['acc']:.1f}% acceptance.")
+
+
+# --- real data ---
+
+def _heart_posterior(names):
+    """Logistic regression of death on standardized predictors with N(0, 2.5^2) priors: log density, gradient, mode, covariance."""
+    H = load_heart()
+    X = np.column_stack([H[n] for n in names])
+    X = np.column_stack([np.ones(len(X)), (X - X.mean(axis=0)) / X.std(axis=0)])
+    y = H["DEATH_EVENT"]
+
+    def log_p(b):
+        eta = X @ b
+        return float(y @ eta - np.sum(np.logaddexp(0.0, eta)) - 0.08 * (b @ b))
+
+    def grad(b):
+        return X.T @ (y - 1.0 / (1.0 + np.exp(-(X @ b)))) - 0.16 * b
+
+    b = np.zeros(X.shape[1])
+    for _ in range(12):
+        p = 1.0 / (1.0 + np.exp(-(X @ b)))
+        prec = (X.T * (p * (1.0 - p))) @ X + 0.16 * np.eye(len(b))
+        b = b + np.linalg.solve(prec, grad(b))
+    return log_p, grad, b, np.linalg.inv(prec)
+
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    log_p, grad, mode, cov = _heart_posterior(["ejection_fraction", "serum_creatinine", "age", "serum_sodium", "creatinine_phosphokinase", "platelets", "diabetes", "smoking"])
+    lab.chart("real_heart", "Real data: heart-failure mortality, 9-parameter logistic posterior", "leapfrog steps L (step size 0.08)", "lag-1 autocorrelation of draws")
+    out = {}
+    for L in (1, 2, 4, 8, 16):
+        s, acc = m.hmc_sample(log_p, grad, mode, 0.08, L, 500, burn_in=50, seed=0)
+        c = s[:, 1] - s[:, 1].mean()
+        out[L] = (float(c[1:] @ c[:-1] / (c @ c)), acc, s)
+        lab.point("real_heart", "ejection fraction coefficient", L, out[L][0])
+    s = out[16][2]
+    lab.metric("Heart failure: ejection fraction coefficient", float(s[:, 1].mean()), "log-odds per SD", f"95% interval {np.quantile(s[:, 1], 0.025):.2f} to {np.quantile(s[:, 1], 0.975):.2f}; {100 * out[16][1]:.0f}% accepted at L = 16")
+    lab.metric("Heart failure: lag-1 autocorrelation at L = 16", out[16][0], "", f"L = 1 gives {out[1][0]:.2f}")

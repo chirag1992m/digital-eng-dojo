@@ -33,5 +33,7 @@ At **0.5% prevalence**, out of 10,000 people only **50** actually have the disea
 Working in **odds** makes sequential evidence effortless. The prior odds are `0.005 / 0.995 ≈ 1 : 199`. One positive test has likelihood ratio `LR+ = 0.99 / 0.01 = 99`, lifting the odds to `~1 : 2` (33.2%). A **second independent** positive multiplies the odds by 99 again to `~49 : 1`, rocketing the posterior to **98.0%**.
 
 Adding log-likelihood ratios in log-odds space (`log_odds += sum(log(LR))`) and normalizing multi-hypothesis grids via `logsumexp` prevents the `0 / 0 = NaN` underflow that kills naive product-of-probabilities implementations once you accumulate dozens or hundreds of observations.
+
+**On real data.** In 5,574 real text messages, 13% are spam. Seeing the word "claim" lifts that to **99%**, and "later" drops it below **1%**. Bayes' rule, fitted on the first 3,000 messages, tracks what happens in the later ones, though "free" was less incriminating there (69% against a predicted 79%). Adding up the log-likelihood ratios of 24 words catches **75%** of spam while flagging **0.8%** of genuine texts, even though words are not really independent.
 """,
 )

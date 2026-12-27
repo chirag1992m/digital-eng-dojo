@@ -33,4 +33,6 @@ Notice what conjugacy makes transparent: every posterior mean is a convex combin
 **2. Sequential updating equals batch updating.** Updating one coin flip at a time—feeding yesterday's posterior as today's prior—produces the exact same distribution as processing all 200 flips in one shot. Bayes' rule is invariant to how data are partitioned.
 
 **3. Plug-in MLE is dangerously overconfident on small `n`.** After 5/5 successes, the MLE `p̂ = 1.0` assigns **0%** probability to seeing any failure in the next 10 trials. Integrating over the `Beta(6, 1)` posterior yields `P(all 10 succeed) = 6/16 = 37.5%`, leaving a **62.5%** chance of at least one failure—Laplace's rule of succession generalized to multiple future trials.
+
+**On real data.** With 20 random calls from each month of a real bank campaign, the prior helps and hurts. In the 8 ordinary months it cuts the typical error from **7.8** to **4.3** points, and the 95% intervals cover the truth **98%** of the time. In March, September, October and December, conversion is really 44% to 52%. There the prior drags estimates down, the error grows from **10.8** to **19.6** points, and coverage falls to **24%**. A credible interval is only as good as the belief that every month comes from the same population.
 """)

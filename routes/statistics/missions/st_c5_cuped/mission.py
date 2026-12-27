@@ -55,5 +55,7 @@ Across the correlation sweep, empirical variance reduction sits right on the the
 Two rules keep CUPED strictly valid:
 1. **`X` must be strictly pre-experiment** (unaffected by treatment). Adjusting on a post-treatment variable introduces post-treatment bias and can erase or invert the true causal effect.
 2. **Pool `theta` and `mean(X)` across all users.** Estimating separate slopes per arm without pooling breaks invariance to covariate shifts and creates finite-sample bias—a bug you will hunt down in the next mission!
+
+**On real data.** School grades are an ideal CUPED covariate. Splitting 649 real students at random, adjusting the final grade for the first-period grade removes **75%** of the variance, worth **4×** as many students. The second-period grade removes **84%**, but use it only if it was recorded *before* the experiment began. A covariate that the treatment can affect will remove part of the effect as well.
 """,
 )

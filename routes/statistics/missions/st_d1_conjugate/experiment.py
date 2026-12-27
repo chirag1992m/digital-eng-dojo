@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_bank, load_quakes
 
 
 def run(m, lab, prior_strength=10):
@@ -76,8 +77,36 @@ def run(m, lab, prior_strength=10):
     lab.metric("Gamma-Poisson post mean", gp_mean, "events/hr", "true rate 4.5, n = 25")
     lab.metric("Normal-Normal post mean", nn_mu, "", f"post SD = {math.sqrt(nn_var):.2f}, true mean 10.0")
 
+    _real_data(m, lab)
     lab.answer("wrong_n200", wrong_mean)
     lab.answer("pred_fail", pred_fail_pct)
     gap = abs(weak_mean - wrong_mean)
     lab.goal(gap < 0.04 and pred_fail_pct > 50.0,
              f"At n=200 the skeptical and weak posteriors are {gap:.3f} apart, and P(≥1 failure | 5/5) = {pred_fail_pct:.1f}%.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    y, month = load_bank()
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    overall = float(np.mean(y))
+    truth = np.array([np.mean(y[month == k]) for k in range(12)])
+    rng = np.random.default_rng(0)
+    wins = np.array([[y[month == k][rng.permutation(int(np.sum(month == k)))[:20]].sum() for k in range(12)] for _ in range(40)])
+    fits = {s: m.beta_binomial_update(20 * overall, 20 * (1.0 - overall), int(s), 20) for s in np.unique(wins)}
+    post = np.vectorize(lambda s: fits[s][2])(wins)
+    inside = np.array([[fits[s][3][0] <= truth[k] <= fits[s][3][1] for k, s in enumerate(row)] for row in wins])
+    lab.chart("real_bank", "Real data: a bank's conversion rate each month, guessed from 20 random calls", "calendar month", "conversion rate (%)", kind="bar", ref={"y": 100.0 * overall, "label": "all calls"})
+    for k in range(12):
+        for label, v in (("20 calls, raw", wins[0, k] / 20), ("20 calls + prior", post[0, k]), ("whole month", truth[k])):
+            lab.bar("real_bank", names[k], 100.0 * float(v), label)
+    rms = lambda e: 100.0 * float(np.sqrt(np.mean(np.square(e))))
+    quiet = truth < 0.25
+    lab.metric("Sales calls: posterior error, 8 ordinary months", rms((post - truth)[:, quiet]), "pp", f"raw rate {rms((wins / 20 - truth)[:, quiet]):.1f} pp; 95% intervals cover {100 * inside[:, quiet].mean():.0f}%")
+    lab.metric("Sales calls: posterior error, 4 unusual months", rms((post - truth)[:, ~quiet]), "pp", f"raw rate {rms((wins / 20 - truth)[:, ~quiet]):.1f} pp; 95% intervals cover {100 * inside[:, ~quiet].mean():.0f}%")
+    day, mag = load_quakes()
+    big = np.bincount((day[mag >= 7.0] // 30.5).astype(np.int64), minlength=12)[:12]
+    lab.metric("Magnitude 7+ earthquakes: posterior rate after 6 months", m.gamma_poisson_update(1.0, 1.0, big[:6])[2], "per month", f"the next 6 months averaged {np.mean(big[6:]):.2f}")

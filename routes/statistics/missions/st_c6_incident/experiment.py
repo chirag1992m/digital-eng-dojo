@@ -1,5 +1,6 @@
 import pathlib
 import numpy as np
+from stat_lab.real import load_bank, load_grades
 from engine.harness import load_module
 from stat_lab.datasets import make_ab_with_pre_metric
 
@@ -65,4 +66,30 @@ def run(m, lab, days=14):
     lab.metric("This code A/A ship rate", fp_final["this code"], "%", f"healthy: {fp_final['healthy platform']:.1f}% (target ≤ 5%)")
     lab.metric("This code CUPED A/A RMSE", cuped_rmse["this code"], "", f"healthy: {cuped_rmse['healthy platform']:.3f} (max |lift| {cuped_max['this code']:.2f})")
     lab.metric("SRM at N = 20k (52.5/47.5)", srm_20k["this code"][0], "", f"reported p = {srm_20k['this code'][1]:.2e} (true χ² p = {srm_20k['healthy platform'][1]:.2e})")
+    _real_data(m, lab)
     lab.answer("cause", CAUSE)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    good = load_module(pathlib.Path(__file__).resolve().parent / "solution.py", "healthy_st_c6_real")
+    y, _ = load_bank()
+    y = (y - y.mean()) / y.std()
+    g1, _, g3 = load_grades("por")
+    lab.chart("real_bank", "Real data: 100 A/A tests on real sales calls, 14 daily looks, no effect", "pipeline", "shipped anyway (%)", kind="bar", ref={"y": 5.0, "label": "Target α = 5%"})
+    ship, lift = {}, {}
+    for name, mod in (("this code", m), ("healthy platform", good)):
+        rng = np.random.default_rng(1)
+        wins, lifts = 0, []
+        for _ in range(100):
+            arms = y[rng.choice(len(y), size=2 * 14 * 100, replace=False)].reshape(2, 14, 100)
+            wins += bool(mod.run_sequential_decision(list(arms[0]), list(arms[1]), alpha=0.05)[0])
+            t = rng.permutation(len(g1)) < len(g1) // 2
+            lifts.append(mod.compute_cuped_lift(g3[~t], g1[~t], g3[t], g1[t])[0])
+        ship[name], lift[name] = float(wins), float(np.sqrt(np.mean(np.square(lifts))))
+        lab.bar("real_bank", name, ship[name], "A/A tests shipped")
+    lab.metric("Sales calls: A/A ship rate (this code)", ship["this code"], "%", f"healthy = {ship['healthy platform']:.0f}%")
+    lab.metric("School grades: CUPED error with no effect (this code)", lift["this code"], "points", f"healthy = {lift['healthy platform']:.2f}")

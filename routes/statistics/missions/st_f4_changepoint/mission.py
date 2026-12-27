@@ -38,5 +38,7 @@ Implement `cusum_detect(x, mu0, k, h)` and `bocpd(x, hazard, mu0, kappa0, alpha0
 **2. BOCPD detects *multiple* shifts without knowing the new mean.** Notice what happens at `t = 240` when the metric shifts a second time: CUSUM's `S_pos` was saturated from the first shift and relies on knowing `μ₀ = 0`, whereas BOCPD cleanly resets its posterior run length *twice*—dropping near 0 after `t = 120`, rebuilding linearly through the new regime, and collapsing again right after `t = 240`.
 
 **3. Small shifts take a few observations to overcome the hazard prior.** Try `shift_sigma = 0.8`: a single `0.8σ` point looks completely normal, so neither algorithm fires at `t = 120`, yet after ~15–20 consistent samples both accumulate overwhelming evidence of a regime change.
+
+**On real data.** The flow of the Nile dropped around 1899, from an average of **1,098** to **850**. Monitoring it year by year against the first 20 years, CUSUM raises its alarm in **1902**, three to four years later. By 1910, Bayesian detection dates the change to **1899**. Climate and dam building near Aswan around that time are both proposed causes; a detector tells you *when*, not *why*.
 """,
 )

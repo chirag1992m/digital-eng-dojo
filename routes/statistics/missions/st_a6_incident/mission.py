@@ -42,5 +42,7 @@ Three silent statistical bugs — none raises an exception, and every single one
 **2. Catastrophic cancellation in `streaming_variance`.** Computing `(sum(x^2) - sum(x)^2 / n) / (n - 1)` on values offset by `1e9` subtracts two `~1e21` floats whose precision gap exceeds the variance itself. Replacing it with Welford's recurrence recovers full precision in one pass.
 
 **3. Unweighted average of ratios in `overall_conversion_rate`.** `np.mean(conversions / visits)` gives two tiny promo segments (1,500 visits total, 18–28% conversion) the same weight as 150,000 core visits (1.2–1.6% conversion), inflating overall conversion from **1.53%** to **12.20%**. Always take the ratio of sums (`sum(conversions) / sum(visits)`), never the average of ratios.
+
+**On real data.** Real text messages make the first bug checkable, because P(spam | word) can simply be counted. For messages containing "call", the broken code claims **91%** are spam. The count says **60%**, and the fixed formula agrees exactly. The averaging bug is just as large: over 45,211 bank sales calls, averaging the 12 monthly rates reports **23.5%** conversion when the truth is **11.7%**, since the best months had few calls.
 """,
 )

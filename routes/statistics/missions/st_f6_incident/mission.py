@@ -38,5 +38,7 @@ Run the experiment first and inspect the three diagnostics. Then commit your dia
 **2. Correlating raw non-stationary levels manufactures fake signals.** Independent random walks regularly produce `|r| > 0.7` in levels. Taking first differences (`np.diff(x), np.diff(y)`) drops spurious correlations near zero (`|r| ≈ 0.06`) while still faithfully recovering true co-movements in returns!
 
 **3. Dividing UCB's exploration bonus by total `t` instead of per-arm `counts` turns UCB into pure greedy.** When every arm gets the exact same constant bonus `c √(ln(t) / t)`, adding a constant to every entry of `means` never changes `argmax`. Any arm that happens to return `0` on its first pull is abandoned forever, replacing `O(log T)` regret with runaway linear regret.
+
+**On real data.** Monthly CO2 at Mauna Loa and US industrial production correlate at **0.95** over 1959 to 2024, simply because both grew. Their month-to-month changes correlate at **−0.04**. The shuffling bug is quieter here: on US unemployment the leaky split reports R² = **0.990** and the honest one **0.994**. Leakage does not always inflate the score, so a sensible-looking number does not prove your split is sound.
 """,
 )

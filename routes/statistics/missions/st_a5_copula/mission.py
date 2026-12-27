@@ -34,5 +34,7 @@ Implement four dependence measures in pure NumPy:
 A **Gaussian copula** has zero asymptotic tail dependence ($\\lambda_U = 0$ for any $|\\rho| < 1$): the further you push into the tail (`q = 0.95 → 0.99 → 0.995`), the more extreme events decouple. A **Student-t copula** shares a common random volatility factor $1/\\sqrt{W/\\nu}$, giving positive tail dependence even with identical `N(0, 1)` marginals and identical Pearson `r = 0.60`. At `q = 0.99` and `df = 3`, joint extreme shocks happen **roughly twice as often** (~39% vs ~19%) — the exact blind spot implicated in pre-2008 Gaussian-copula credit models.
 
 Meanwhile, **Spearman $\\rho$** and **Kendall $\\tau_b$** operate on ranks: they are invariant to any strictly increasing transform like `y = exp(3x)` (where Pearson drops sharply) and barely flinch when **1 outlier in 200** crashes Pearson `r` from `0.85` down near `0.07`.
+
+**On real data.** Two pairs of real wine measurements show that correlation does not tell you about extremes. Sugar and density have Pearson **0.89**, and the most sugary 5% of wines are also among the densest 5% in **86%** of cases. Free and total sulfur dioxide correlate at a healthy **0.65**, yet their extremes coincide only **20%** of the time. For tumour radius and area, which are linked by a curve, Spearman is **0.9996** while Pearson stops at **0.987**.
 """,
 )

@@ -1,5 +1,6 @@
 import numpy as np
-from stat_lab.math_utils import norm_sf
+from stat_lab.real import load_parkinsons
+from stat_lab.math_utils import norm_sf, rankdata
 
 
 def run(m, lab, n_signals=15):
@@ -74,6 +75,7 @@ def run(m, lab, n_signals=15):
     lab.metric("Holm power", pwr["Holm"], "%", f"FWER {fwer['Holm']:.1f}%, FDR {fdr['Holm']:.1f}%")
     lab.metric("BH power", pwr["Benjamini-Hochberg"], "%", f"FDR {fdr['Benjamini-Hochberg']:.1f}%, FWER {fwer['Benjamini-Hochberg']:.1f}%")
 
+    _real_data(m, lab)
     lab.answer("uncorr_fwer", fwer["Uncorrected"])
     lab.answer("bh_power", pwr["Benjamini-Hochberg"])
 
@@ -92,3 +94,24 @@ def run(m, lab, n_signals=15):
             f"(+{pwr['Benjamini-Hochberg'] - pwr['Bonferroni']:.1f} pp over Bonferroni); Holm FWER is {fwer['Holm']:.1f}%."
         )
     lab.goal(ok, msg)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    X, y, speaker, names = load_parkinsons()
+    ids = np.unique(speaker)
+    A = np.array([X[speaker == i].mean(axis=0) for i in ids])
+    sick = np.array([y[speaker == i][0] for i in ids]) == 1
+    R = np.column_stack([rankdata(A[:, j]) for j in range(A.shape[1])])
+    n1, n0 = int(sick.sum()), int((~sick).sum())
+    z = (R[sick].sum(axis=0) - n1 * (len(ids) + 1) / 2.0) / np.sqrt(n1 * n0 * (len(ids) + 1) / 12.0)
+    p = np.array([2.0 * norm_sf(abs(v)) for v in z])
+    raw = int(np.sum(p < 0.05))
+    out = {"no correction": raw, "Benjamini-Hochberg": int(np.sum(m.benjamini_hochberg(p)[0])), "Holm": int(np.sum(m.holm_bonferroni(p)[0])), "Bonferroni": int(np.sum(m.bonferroni(p)[0]))}
+    lab.chart("real_voice", "Real data: 22 voice features tested for Parkinson's (24 patients, 8 controls)", "correction", "features declared significant", kind="bar", ref={"y": 22, "label": "all features"})
+    for name, v in out.items():
+        lab.bar("real_voice", name, v, "discoveries")
+    lab.metric("Voice features: discoveries after BH", out["Benjamini-Hochberg"], "of 22", f"uncorrected {raw}, Holm {out['Holm']}, Bonferroni {out['Bonferroni']}; one test per speaker, not per recording")

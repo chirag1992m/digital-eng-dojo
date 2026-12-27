@@ -48,5 +48,7 @@ Without correction on 100 tests (`85` nulls), virtually every run (~99%) contain
 Bonferroni and Holm slam the door shut on FWER—holding the chance of *any* false positive below 5%—but they pay a steep price in power, missing nearly two-thirds of real effects. Holm-Bonferroni uniformly dominates Bonferroni at zero cost (same FWER guarantee, strictly smaller denominators after rank 1), yet both stay conservative when many tests are real.
 
 Benjamini-Hochberg changes the contract: instead of promising *zero* false alarms, it promises that on average at most `q = 5%` of your flagged discoveries are false (`E[V / max(R, 1)] ≤ q · M0 / M`). Because the acceptance line `(i / M) · q` rises with every additional real signal, BH adapts to the signal density—nearly **doubling** discovery power over Bonferroni at `15` signals, and pulling even further ahead at `40` signals—while still collapsing cleanly to FWER ≤ 5% when `n_signals = 0`!
+
+**On real data.** Testing 22 real voice features for a link with Parkinson's, on one average per speaker, **18** pass at p < 0.05. Benjamini-Hochberg keeps **16**; Holm and Bonferroni keep only **3**. The gap is large because many of the features are near-copies of each other (several are versions of jitter and shimmer), so most of the 16 are not separate findings.
 """,
 )

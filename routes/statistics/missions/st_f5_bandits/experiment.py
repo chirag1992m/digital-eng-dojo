@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_bank
 
 
 def run(m, lab, gap=0.08):
@@ -63,9 +64,31 @@ def run(m, lab, gap=0.08):
     lab.metric("Thompson final regret", final_ts, "regret", f"{100 * cnt_ts[-1] / T:.1f}% pulls on best arm")
     lab.metric("Thompson vs ε-greedy savings", 100.0 * (1.0 - final_ts / final_eps), "%", "regret cut at T = 2000")
 
+    _real_data(m, lab)
     lab.answer("eps_regret", final_eps)
     lab.answer("ts_regret", final_ts)
     lab.goal(
         final_ucb < final_eps and final_ts < final_ucb,
         f"Final regret at T=2000: Thompson {final_ts:.1f} < UCB1 {final_ucb:.1f} < ε-greedy {final_eps:.1f}.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    y, month = load_bank()
+    rates = np.array([np.mean(y[month == k]) for k in (4, 6, 0, 7, 3, 9)])
+    labels = ["May", "Jul", "Jan", "Aug", "Apr", "Oct"]
+    T, seeds = 1500, 8
+    lab.chart("real_bank", f"Real data: bandits simulated on a bank's true monthly conversion rates ({100 * rates.min():.0f}% to {100 * rates.max():.0f}% by month)", "call", "conversions lost to exploring")
+    out, best = {}, int(np.argmax(rates))
+    for name, fn in (("ε-greedy (0.1)", lambda s: m.run_eps_greedy(rates, T, eps=0.1, seed=s)), ("UCB1 (c = 0.5)", lambda s: m.run_ucb1(rates, T, c=0.5, seed=s)), ("Thompson sampling", lambda s: m.run_thompson_beta(rates, T, seed=s))):
+        runs = [fn(s) for s in range(seeds)]
+        curve = np.mean([r[0] for r in runs], axis=0)
+        out[name] = (float(curve[-1]), 100.0 * float(np.mean([r[1][best] for r in runs])) / T)
+        for t in list(range(0, T, 75)) + [T - 1]:
+            lab.point("real_bank", name, t + 1, float(curve[t]))
+    r, share = out["Thompson sampling"]
+    lab.metric("Sales calls: conversions Thompson loses", r, f"in {T}", f"UCB1 {out['UCB1 (c = 0.5)'][0]:.0f}, ε-greedy {out['ε-greedy (0.1)'][0]:.0f}, random choice {T * (rates.max() - rates.mean()):.0f}; {share:.0f}% of calls went to the best arm ({labels[best]})")
