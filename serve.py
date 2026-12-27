@@ -18,6 +18,7 @@ from engine.harness import ROOT, WORK
 from engine.progress import ProgressStore
 from engine.routes import RouteRegistry
 from engine.runner import Runner
+from engine.video_course.ingest import IngestionManager
 from engine.video_course.llama_manager import LlamaServerManager, scan_local_ggufs
 from engine.video_course.providers import LocalModelClient, check_prerequisites
 from engine.video_course.store import CustomRouteStore
@@ -28,7 +29,15 @@ STORE = ProgressStore(WORK, REG)
 CUSTOM_STORE = CustomRouteStore(WORK)
 LLAMA_MGR = LlamaServerManager()
 MODEL_CLIENT = LocalModelClient(LLAMA_MGR)
-RUNNER = Runner(ROOT, WORK, REG, STORE, on_before_gpu_job=LLAMA_MGR.release_gpu_for_other_work)
+INGEST = IngestionManager(CUSTOM_STORE, LLAMA_MGR, MODEL_CLIENT)
+
+
+def _before_dojo_gpu_job():
+    INGEST.pause_for_external_gpu()
+    LLAMA_MGR.release_gpu_for_other_work()
+
+
+RUNNER = Runner(ROOT, WORK, REG, STORE, on_before_gpu_job=_before_dojo_gpu_job)
 PORT = 8765
 
 # Short-lived in-memory preview cache so `/create` enforces server-side Course Verification Gate results.
@@ -151,7 +160,17 @@ class H(http.server.BaseHTTPRequestHandler):
                     "summary": CUSTOM_STORE.route_summary(rid),
                     "videos": enriched,
                     "progress": prog,
+                    "queue": INGEST.queue_state(rid),
                 })
+
+            if len(parts) == 4 and parts[3] == "events":
+                return self.stream_course(rid)
+
+            if len(parts) == 6 and parts[3] == "thumb":
+                tp = CUSTOM_STORE.thumb_path(rid, parts[4], parts[5])
+                if tp:
+                    return self.send(200, tp.read_bytes(), mimetypes.guess_type(tp.name)[0] or "image/webp")
+                return self.send(404, {"error": "thumbnail not found"})
 
             if len(parts) == 5 and parts[3] == "video":
                 vid = parts[4]
@@ -228,6 +247,35 @@ class H(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def stream_course(self, rid):
+        st = INGEST.stream_for(rid)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        last_seq = 0
+        try:
+            init = {"t": "queue", "state": INGEST.queue_state(rid), "summary": CUSTOM_STORE.route_summary(rid)}
+            self.wfile.write(f"data: {json.dumps(init)}\n\n".encode("utf-8"))
+            self.wfile.flush()
+            while CUSTOM_STORE.has_route(rid):
+                with st.cond:
+                    new = [e for e in st.events if e["seq"] > last_seq]
+                    if not new:
+                        st.cond.wait(10)
+                        new = [e for e in st.events if e["seq"] > last_seq]
+                if new:
+                    last_seq = new[-1]["seq"]
+                    payload = "".join(f"data: {json.dumps(e)}\n\n" for e in new)
+                else:
+                    payload = ": ping\n\n"
+                self.wfile.write(payload.encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_DELETE(self):
         if not self.allowed() or self.headers.get("X-Lab") != "1":
             return self.send(403, {"error": "local requests only"})
@@ -235,6 +283,7 @@ class H(http.server.BaseHTTPRequestHandler):
         parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
         if len(parts) == 3 and parts[0] == "api" and parts[1] == "custom-routes":
             rid = parts[2]
+            INGEST.clear_route(rid)
             if not CUSTOM_STORE.delete_route(rid):
                 return self.send(404, {"error": "no such custom route"})
             return self.send(200, {"deleted": rid})
@@ -367,7 +416,12 @@ class H(http.server.BaseHTTPRequestHandler):
             if token:
                 with _PREVIEW_LOCK:
                     _PREVIEWS.pop(token, None)
-            return self.send(200, {"route": {**route, "summary": CUSTOM_STORE.route_summary(route["id"])}})
+            if b.get("auto_process", True):
+                INGEST.enqueue_route(route["id"], only_pending=True)
+            return self.send(200, {
+                "route": {**route, "summary": CUSTOM_STORE.route_summary(route["id"])},
+                "queue": INGEST.queue_state(route["id"]),
+            })
 
         parts = [urllib.parse.unquote(p) for p in path.split("/") if p]
         if len(parts) >= 3 and parts[0] == "api" and parts[1] == "custom-routes":
@@ -376,8 +430,24 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self.send(404, {"error": "no such custom route"})
 
             if len(parts) == 4 and parts[3] == "delete":
+                INGEST.clear_route(rid)
                 CUSTOM_STORE.delete_route(rid)
                 return self.send(200, {"deleted": rid})
+
+            if len(parts) == 4 and parts[3] == "process":
+                act = b.get("action", "start")
+                vid = b.get("video_id")
+                if act == "pause":
+                    INGEST.pause_route(rid)
+                elif act == "resume":
+                    INGEST.resume_route(rid)
+                elif act == "prioritize" and vid:
+                    INGEST.prioritize_video(rid, vid, force=False)
+                elif act == "reprocess" and vid:
+                    INGEST.prioritize_video(rid, vid, force=True)
+                else:
+                    INGEST.enqueue_route(rid, only_pending=not bool(b.get("force")))
+                return self.send(200, {"queue": INGEST.queue_state(rid)})
 
             if len(parts) == 4 and parts[3] == "reset-progress":
                 prog = CUSTOM_STORE.reset_course_progress(rid)
@@ -487,5 +557,6 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        INGEST.shutdown()
         LLAMA_MGR.shutdown()
         RUNNER.shutdown()

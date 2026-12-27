@@ -45,6 +45,19 @@ def has_faster_whisper():
         return None
 
 
+def ytdlp_js_opts():
+    """Detect an installed JS runtime (deno/node/bun) so yt-dlp solves YouTube JS challenges (prevents HTTP 403)."""
+    runtimes = {}
+    for name in ("deno", "node", "bun"):
+        p = shutil.which(name)
+        if p:
+            runtimes[name] = {"path": p}
+            break
+    if not runtimes:
+        return {}
+    return {"js_runtimes": runtimes, "remote_components": ["ejs:github"]}
+
+
 def strip_thinking(text):
     """Remove `<think>...</think>` reasoning blocks emitted by local reasoning LLMs."""
     if not text:

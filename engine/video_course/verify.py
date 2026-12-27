@@ -9,9 +9,13 @@ playlist BEFORE a single video is downloaded or a route is created:
            automatic trailer/promo exclusions, and suggested Acts/Modules.
 """
 import json
+import random
 import re
 import subprocess
+import time
 import urllib.parse
+
+from .providers import ytdlp_js_opts
 
 
 _AUTO_MIX_PREFIXES = ("RD", "WL", "LL", "LM", "FL")
@@ -76,6 +80,9 @@ def _ytdlp_opts(settings):
         "quiet": True,
         "no_warnings": True,
         "ignoreerrors": True,
+        "sleep_interval_requests": 1.5,
+        "retries": 2,
+        **ytdlp_js_opts(),
     }
     browser = (((settings or {}).get("processing") or {}).get("cookies_from_browser") or "").strip()
     if browser:
@@ -156,7 +163,9 @@ def discover_playlist(url, settings=None, max_sample_videos=3):
     if playable and max_sample_videos > 0:
         n = len(playable)
         idxs = sorted({0, n // 2, n - 1})[:max_sample_videos]
-        for i in idxs:
+        for sample_pos, i in enumerate(idxs):
+            if sample_pos > 0:
+                time.sleep(random.uniform(1.2, 2.2))
             v = playable[i]
             try:
                 if use_py:

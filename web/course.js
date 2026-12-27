@@ -353,16 +353,45 @@ window.Course=(()=>{
 
   /* ---- 4. Course Roadmap View (#course/<rid>) ---- */
   function courseRoadmap(rid){
-    let alive=true;
+    let alive=true,es=null,lastData=null;
+    const encR=encodeURIComponent(rid);
+
+    const renderQueueBanner=(q,videos)=>{
+      const box=$('#c-queue');if(!box)return;
+      const byId=Object.fromEntries((videos||[]).map(v=>[v.id,v]));
+      const pending=(videos||[]).filter(v=>v.status==='pending'||v.status==='failed').length;
+      if(!q?.active&&!q?.queued_count&&!pending){box.hidden=true;return}
+      box.hidden=false;
+      const act=q?.active;
+      const actVid=act?byId[act.vid]:null;
+      const pct=act&&act.frac!=null?Math.round(100*act.frac):null;
+      box.innerHTML=`<div class="row sb">
+        <div><b>${act?`Processing: ${ctx.esc(actVid?.title||act.vid)}`:q?.paused?'Processing queue paused':`${pending} lecture${pending===1?'':'s'} waiting to be processed`}</b>
+          <div class="sm">${ctx.esc(act?`${act.stage} · ${act.detail||''}`:`${q?.queued_count||0} queued · Raw videos are deleted right after each lecture finishes.`)}</div>
+        </div>
+        <div class="row">
+          ${act||q?.queued_count?`<button type="button" class="sm" id="q-toggle">${q?.paused?'Resume queue':'Pause queue'}</button>`:`<button type="button" class="go sm" id="q-start">Process lectures</button>`}
+        </div>
+      </div>
+      ${act?`<div class="prog ${pct==null?'busy':''}" style="margin-top:8px"><i style="${pct!=null?`width:${pct}%`:''}"></i></div>`:''}`;
+      if($('#q-toggle',box))$('#q-toggle',box).onclick=async()=>{
+        await ctx.api(`custom-routes/${encR}/process`,{action:q?.paused?'resume':'pause'});
+      };
+      if($('#q-start',box))$('#q-start',box).onclick=async()=>{
+        await ctx.api(`custom-routes/${encR}/process`,{action:'start'});
+      };
+    };
+
     const draw=async()=>{
       let data;
-      try{data=await ctx.api(`custom-routes/${encodeURIComponent(rid)}`)}catch(e){
+      try{data=await ctx.api(`custom-routes/${encR}`)}catch(e){
         if(!alive)return;
         ctx.app.innerHTML=`<header class="top"><a href="#">← Routes</a><h2>Course not found</h2></header><main class="home one"><p class="bad">${ctx.esc(e.message)}</p></main>`;
         return;
       }
       if(!alive)return;
-      const {route:R,summary:S,videos:V}=data;
+      lastData=data;
+      const {route:R,summary:S,videos:V,queue:Q}=data;
       const byId=Object.fromEntries(V.map(v=>[v.id,v]));
       const res=S.resume;
       document.title=`${R.title} · Digital Eng Dojo`;
@@ -373,7 +402,7 @@ window.Course=(()=>{
         <h2>${ctx.esc(R.title)}</h2>
         <span class="badge ok">YouTube Course</span>
         <span>${ctx.esc(S.rank||'Enrolled')}</span>
-        <span class="sm num">${S.watch_pct||0}% watched · ${S.ready_videos||0}/${S.total_videos||0} processed</span>
+        <span class="sm num" id="c-stat">${S.watch_pct||0}% watched · ${S.ready_videos||0}/${S.total_videos||0} processed</span>
         <button id="c-models" class="sm">Local models</button>
         <button id="c-reset" class="sm">Reset progress</button>
         <button id="c-del" class="sm">Delete route</button>
@@ -382,10 +411,11 @@ window.Course=(()=>{
       <main class="home one">
         <h1>${ctx.esc(R.title)}</h1>
         <p class="lead">${ctx.esc(R.tagline||R.channel||'')} · ${S.total_videos} lessons · ${fmtDur(S.total_duration_s)}${R.verification?.coherence_score?` · Verified course (${R.verification.coherence_score}/100)`:''}</p>
-        <div class="row" style="margin-bottom:18px">
+        <div class="row" style="margin-bottom:14px">
           ${res?`<button class="go" id="c-resume">${res.resume_s>5?`Continue at ${fmtTs(res.resume_s)}`:'Start'}: ${ctx.esc(res.title)}</button>`:''}
           ${R.playlist_url?`<a class="sm" href="${ctx.esc(R.playlist_url)}" target="_blank" rel="noopener">Open playlist on YouTube ↗</a>`:''}
         </div>
+        <div id="c-queue" class="queue-box" hidden></div>
         ${acts.map(a=>{
           const items=(a.video_ids||[]).map(id=>byId[id]).filter(Boolean);
           if(!items.length)return'';
@@ -393,46 +423,68 @@ window.Course=(()=>{
             ${items.map(v=>{
               const vp=v.progress||{},sc=v.scores||{};
               const isNext=res&&res.video_id===v.id;
-              return`<button class="layer ${vp.completed?'done':''} ${isNext?'next':''}" data-vid="${ctx.esc(v.id)}">
-                <span><b>${v.index+1}. ${ctx.esc(v.title)}</b> ${statusBadge(v.status)}${vp.completed?' <span class="badge ok">Watched</span>':''}<br>
-                  <span class="sm">${vp.resume_s>5&&!vp.completed?`Resume at ${fmtTs(vp.resume_s)} · `:''}${sc.watch_pct||0}% watched${sc.quiz_pct!=null?` · Quiz ${sc.quiz_pct}%`:''}${(v.concepts_preview||[]).length?` · ${v.concepts_preview.slice(0,3).map(c=>ctx.esc(c)).join(', ')}`:''}</span>
+              const canPrio=v.status==='pending'||v.status==='failed';
+              return`<div class="vrow"><button class="layer ${vp.completed?'done':''} ${isNext?'next':''}" data-vid="${ctx.esc(v.id)}">
+                <span><b>${v.index+1}. ${ctx.esc(v.title)}</b> <span data-vst="${ctx.esc(v.id)}">${statusBadge(v.status)}</span>${vp.completed?' <span class="badge ok">Watched</span>':''}<br>
+                  <span class="sm">${vp.resume_s>5&&!vp.completed?`Resume at ${fmtTs(vp.resume_s)} · `:''}${sc.watch_pct||0}% watched${sc.quiz_pct!=null?` · Quiz ${sc.quiz_pct}%`:''}${(v.concepts_preview||[]).length?` · ${v.concepts_preview.slice(0,3).map(c=>ctx.esc(c)).join(', ')}`:''}${v.error?` · <span class="bad">${ctx.esc(v.error.slice(0,90))}</span>`:''}</span>
                 </span>
                 <span class="sm r num">${fmtTs(v.duration_s)}</span>
                 <span>${vidBar(sc)}</span>
-              </button>`;
+              </button>${canPrio?`<button type="button" class="sm vprio" data-prio="${ctx.esc(v.id)}" title="${v.status==='failed'?'Retry processing':'Move to front of processing queue'}">${v.status==='failed'?'Retry':'Process now'}</button>`:''}</div>`;
             }).join('')}
           </section>`;
         }).join('')}
         <p class="sm" style="margin-top:14px">Bars: watch progress (blue), in-video checkpoints (green), end-of-video quiz (yellow). Videos stream directly from YouTube; only processed metadata &amp; progress are stored locally.</p>
       </main>`;
 
+      renderQueueBanner(Q,V);
       $('#th').onclick=ctx.theme;
       $('#c-models').onclick=openSettings;
       if($('#c-resume'))$('#c-resume').onclick=()=>location.hash=`course/${rid}/v/${res.video_id}`;
       $$('[data-vid]').forEach(b=>b.onclick=()=>location.hash=`course/${rid}/v/${b.dataset.vid}`);
+      $$('[data-prio]').forEach(b=>b.onclick=async e=>{
+        e.stopPropagation();
+        await ctx.api(`custom-routes/${encR}/process`,{action:'prioritize',video_id:b.dataset.prio});
+        ctx.toast('Moved lecture to front of processing queue.');
+      });
       $('#c-reset').onclick=async e=>{
         if(!e.target.dataset.s){e.target.dataset.s=1;e.target.textContent='Reset watch & quiz progress?';setTimeout(()=>{if(e.target.isConnected&&e.target.dataset.s){delete e.target.dataset.s;e.target.textContent='Reset progress'}},4000);return}
-        await ctx.api(`custom-routes/${encodeURIComponent(rid)}/reset-progress`,{});
+        await ctx.api(`custom-routes/${encR}/reset-progress`,{});
         await ctx.refreshState();
         ctx.toast('Course progress reset.');
         draw();
       };
       $('#c-del').onclick=async e=>{
         if(!e.target.dataset.s){e.target.dataset.s=1;e.target.textContent='Delete route & local notes?';setTimeout(()=>{if(e.target.isConnected&&e.target.dataset.s){delete e.target.dataset.s;e.target.textContent='Delete route'}},4000);return}
-        await ctx.api(`custom-routes/${encodeURIComponent(rid)}/delete`,{});
+        await ctx.api(`custom-routes/${encR}/delete`,{});
         await ctx.refreshState();
         ctx.toast('Course route deleted.');
         location.hash='';
       };
+      if(!es){
+        es=new EventSource(`/api/custom-routes/${encR}/events`);
+        es.onmessage=x=>{
+          if(!alive)return;
+          const ev=JSON.parse(x.data);
+          if(ev.t==='queue')renderQueueBanner(ev.state,lastData?.videos);
+          else if(ev.t==='progress'){
+            const sp=$(`[data-vst="${ev.video_id}"]`);
+            if(sp)sp.innerHTML=statusBadge(ev.stage);
+            renderQueueBanner({active:{rid,vid:ev.video_id,stage:ev.stage,detail:ev.detail,frac:ev.frac},queued_count:1,paused:false},lastData?.videos);
+          }else if(ev.t==='video_done'||ev.t==='video_error'){
+            draw();
+          }
+        };
+      }
       scrollTo(0,0);
     };
     draw();
-    return{leave(){alive=false}};
+    return{leave(){alive=false;es?.close();es=null}};
   }
 
   /* ---- 5. Interactive Video Dojo (#course/<rid>/v/<vid>) ---- */
   function videoDojo(rid,vid){
-    let alive=true,player=null,pollTimer=null,lastTickS=null,lastDur=0,curTime=0,vp=null,meta=null,routeData=null;
+    let alive=true,player=null,pollTimer=null,es=null,lastTickS=null,lastDur=0,curTime=0,vp=null,meta=null,routeData=null,vdata=null,selectedConcept=null;
     const encR=encodeURIComponent(rid),encV=encodeURIComponent(vid);
 
     function flushProgress(extra={}){
@@ -481,7 +533,6 @@ window.Course=(()=>{
     }
 
     const mount=async()=>{
-      let vdata;
       try{
         [routeData,vdata]=await Promise.all([
           ctx.api(`custom-routes/${encR}`),
@@ -502,7 +553,7 @@ window.Course=(()=>{
       ctx.app.innerHTML=`<header class="top">
         <a href="#course/${rid}">← ${ctx.esc(routeData.route.title)}</a>
         <h2>${idx+1}. ${ctx.esc(meta.title)}</h2>
-        ${statusBadge(meta.status)}
+        <span id="v-st">${statusBadge(meta.status)}</span>
         <span class="sm num" id="v-pct"></span>
         <button id="v-done" class="sm"></button>
         <button id="th">Light / dark</button>
@@ -510,29 +561,29 @@ window.Course=(()=>{
       <div class="vlab">
         <section class="vleft">
           <div class="vframe"><div id="yt-player"></div><div id="yt-fallback" class="vfallback" hidden></div></div>
+          <div id="v-proc" class="queue-box" hidden></div>
           <div class="vcontrols row sb">
             <div class="row">
               <span class="badge num" id="v-cur">${fmtTs(curTime)}</span>
               <button type="button" id="v-bm">+ Bookmark timestamp</button>
+              <button type="button" class="sm" id="v-reproc" title="Process or re-process this lecture locally">${meta.status==='ready'?'Re-process':'Process now'}</button>
             </div>
             <div class="row">
               ${prevV?`<button type="button" id="v-prev">← Prev</button>`:''}
               ${nextV?`<button type="button" class="go" id="v-next">Next lesson →</button>`:''}
             </div>
           </div>
-          <div class="vmeta-box">
-            <h3>${ctx.esc(meta.title)}</h3>
-            <p class="sm">${ctx.esc(meta.channel||routeData.route.channel||'')} · Duration ${fmtTs(meta.duration_s)} · <a href="${ctx.esc(meta.url)}" target="_blank" rel="noopener">Watch on YouTube ↗</a></p>
-            ${vdata.study_guide?.tldr?`<p style="margin-top:8px">${ctx.inl(vdata.study_guide.tldr)}</p>`:`<p class="sm" style="margin-top:8px">Watch progress, exact resume timestamps, and bookmarks are active now. Run local multimodal processing (Phase 2) to generate chapters, visual slide notes, Q&amp;A, and quizzes.</p>`}
-          </div>
+          <div class="vmeta-box" id="v-summary"></div>
         </section>
         <section class="vright">
           <div class="tabs" role="tablist">
-            <button role="tab" data-t="notes" aria-selected="true">Bookmarks &amp; Notes</button>
-            <button role="tab" data-t="outline">Chapters &amp; Transcript</button>
+            <button role="tab" data-t="outline" aria-selected="true">Chapters &amp; Visuals</button>
+            <button role="tab" data-t="transcript">Transcript</button>
+            <button role="tab" data-t="notes">Bookmarks &amp; Notes</button>
           </div>
-          <div class="pane" id="vp-notes"></div>
-          <div class="pane" id="vp-outline" hidden></div>
+          <div class="pane" id="vp-outline"></div>
+          <div class="pane" id="vp-transcript" hidden></div>
+          <div class="pane" id="vp-notes" hidden></div>
         </section>
       </div>`;
 
@@ -544,13 +595,50 @@ window.Course=(()=>{
         await saveHeartbeat(null,{completed:!vp.completed});
         ctx.toast(vp.completed?'Marked as watched.':'Marked as unwatched.');
       };
+      $('#v-reproc').onclick=async()=>{
+        const act=meta.status==='ready'?'reprocess':'prioritize';
+        await ctx.api(`custom-routes/${encR}/process`,{action:act,video_id:vid});
+        ctx.toast(act==='reprocess'?'Queued full re-processing for this lecture.':'Prioritized this lecture in processing queue.');
+      };
 
       const showTab=t=>{
         $$('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-        $('#vp-notes').hidden=t!=='notes';
-        $('#vp-outline').hidden=t!=='outline';
+        for(const x of['outline','transcript','notes'])$('#vp-'+x).hidden=x!==t;
       };
       $$('[role=tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
+
+      const renderProcBanner=(stage,detail,frac)=>{
+        const box=$('#v-proc');if(!box)return;
+        if(!stage||stage==='ready'||stage==='skipped_non_instructional'){box.hidden=true;return}
+        if(stage==='pending'){
+          box.hidden=false;
+          box.innerHTML=`<div class="row sb"><span class="sm">This lecture is queued for local multimodal processing (audio + slides + chapters + quiz).</span><button type="button" class="go sm" id="vp-go">Process this lecture now</button></div>`;
+          $('#vp-go',box).onclick=async()=>{await ctx.api(`custom-routes/${encR}/process`,{action:'prioritize',video_id:vid})};
+          return;
+        }
+        if(stage==='failed'){
+          box.hidden=false;
+          box.innerHTML=`<div class="row sb"><span class="bad sm">Processing failed: ${ctx.esc(meta.error||detail||'Unknown error')}</span><button type="button" class="sm" id="vp-retry">Retry</button></div>`;
+          $('#vp-retry',box).onclick=async()=>{await ctx.api(`custom-routes/${encR}/process`,{action:'reprocess',video_id:vid})};
+          return;
+        }
+        box.hidden=false;
+        const pct=frac!=null?Math.round(100*frac):null;
+        box.innerHTML=`<div class="row sb"><b class="sm">${ctx.esc(stage)}: ${ctx.esc(detail||'Working…')}</b>${pct!=null?`<span class="sm num">${pct}%</span>`:''}</div><div class="prog ${pct==null?'busy':''}" style="margin-top:6px"><i style="${pct!=null?`width:${pct}%`:''}"></i></div>`;
+      };
+
+      const renderSummary=()=>{
+        const g=vdata.study_guide;
+        const concepts=g?.concepts||[];
+        const sel=selectedConcept!=null?concepts[selectedConcept]:null;
+        $('#v-summary').innerHTML=`<h3>${ctx.esc(meta.title)}</h3>
+          <p class="sm">${ctx.esc(meta.channel||routeData.route.channel||'')} · Duration ${fmtTs(meta.duration_s)}${meta.transcript_source?` · Transcript: ${ctx.esc(meta.transcript_source)}`:''}${meta.keyframes_count?` · ${meta.keyframes_count} visual slides analyzed`:''} · <a href="${ctx.esc(meta.url)}" target="_blank" rel="noopener">YouTube ↗</a></p>
+          ${g?.tldr?`<p style="margin-top:8px">${ctx.inl(g.tldr)}</p>`:'<p class="sm" style="margin-top:8px">Watch progress, exact resume, and bookmarks are active. Process this lecture locally to unlock main concepts, chapters, slide notes, and synced transcript.</p>'}
+          ${(g?.learning_objectives||[]).length?`<details style="margin-top:8px"><summary class="sm"><b>Learning objectives (${g.learning_objectives.length})</b></summary><ul class="sm" style="margin:6px 0 0;padding-left:18px">${g.learning_objectives.map(o=>`<li>${ctx.inl(o)}</li>`).join('')}</ul></details>`:''}
+          ${concepts.length?`<div style="margin-top:10px"><div class="sm" style="margin-bottom:4px"><b>Main concepts</b> (click to inspect &amp; jump):</div><div class="row" style="gap:6px">${concepts.map((c,i)=>`<button type="button" class="concept-chip ${selectedConcept===i?'on':''}" data-ci="${i}">${ctx.esc(c.name)}</button>`).join('')}</div>${sel?`<div class="concept-card"><div class="row sb"><b>${ctx.esc(sel.name)}</b><div class="row" style="gap:4px">${(sel.timestamps||[sel.first_seen_s]).map(ts=>`<button type="button" class="ts-pill" data-seek="${ts}">${fmtTs(ts)}</button>`).join('')}</div></div><p class="sm" style="margin-top:6px">${ctx.inl(sel.summary||'')}</p>${sel.formula_or_code?`<pre class="src" style="margin-top:6px">${ctx.esc(sel.formula_or_code)}</pre>`:''}</div>`:''}</div>`:''}`;
+        $$('[data-ci]',$('#v-summary')).forEach(b=>b.onclick=()=>{const i=+b.dataset.ci;selectedConcept=selectedConcept===i?null:i;renderSummary()});
+        $$('[data-seek]',$('#v-summary')).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
+      };
 
       const renderNotes=()=>{
         const bms=vp.bookmarks||[];
@@ -584,15 +672,84 @@ window.Course=(()=>{
 
       const renderOutline=()=>{
         const chs=vdata.study_guide?.chapters||meta.yt_chapters||[];
-        $('#vp-outline').innerHTML=chs.length
-          ?`<div class="col">${chs.map(c=>`<div class="bm-card"><div class="row sb"><b>${ctx.esc(c.title)}</b><button type="button" class="ts-pill" data-seek="${c.start_s||0}">${fmtTs(c.start_s||0)}</button></div>${c.summary?`<p class="sm" style="margin-top:4px">${ctx.esc(c.summary)}</p>`:''}</div>`).join('')}</div>`
-          :`<p class="sm">No processed chapters or transcript yet for this lecture. Full multimodal extraction (audio transcript, slide/code vision notes, chapters, Q&amp;A, and quizzes) arrives in the next phase.</p>`;
+        const vis=(vdata.visuals||[]).filter(v=>v.kind!=='speaker_only'&&(v.description||v.ocr_text||v.code_or_math));
+        const chHtml=chs.length?`<div class="col">${chs.map((c,i)=>`<div class="bm-card">
+          <div class="row sb"><b>${i+1}. ${ctx.esc(c.title)}</b><button type="button" class="ts-pill" data-seek="${c.start_s||c.start_time||0}">${fmtTs(c.start_s||c.start_time||0)}</button></div>
+          ${c.summary?`<p class="sm" style="margin-top:5px">${ctx.inl(c.summary)}</p>`:''}
+          ${(c.visual_highlights||[]).length?`<ul class="sm" style="margin:6px 0 0;padding-left:18px">${c.visual_highlights.map(h=>`<li>${ctx.inl(h)}</li>`).join('')}</ul>`:''}
+        </div>`).join('')}</div>`:'<p class="sm">No processed chapters yet. Click <b>Process now</b> to extract chapters, slide/code visual notes, and transcript locally.</p>';
+
+        const visHtml=vis.length?`<details style="margin-top:16px"><summary class="sm"><b>Extracted visual slides, code &amp; diagrams (${vis.length})</b></summary><div class="col" style="margin-top:8px">${vis.map(v=>`<div class="bm-card">
+          <div class="row sb"><div><span class="badge info">${ctx.esc(v.kind)}</span> ${v.title?`<b>${ctx.esc(v.title)}</b>`:''}</div><button type="button" class="ts-pill" data-seek="${v.t_s}">${fmtTs(v.t_s)}</button></div>
+          ${v.thumb_file?`<img class="slide-thumb" src="/api/custom-routes/${encR}/thumb/${encV}/${encodeURIComponent(v.thumb_file)}" alt="Slide at ${fmtTs(v.t_s)}" loading="lazy">`:''}
+          ${v.description?`<p class="sm" style="margin-top:5px">${ctx.esc(v.description)}</p>`:''}
+          ${v.code_or_math?`<pre class="src" style="margin-top:6px">${ctx.esc(v.code_or_math)}</pre>`:''}
+          ${v.ocr_text?`<details style="margin-top:4px"><summary class="sm">OCR slide text</summary><pre class="con">${ctx.esc(v.ocr_text)}</pre></details>`:''}
+        </div>`).join('')}</div></details>`:'';
+
+        $('#vp-outline').innerHTML=chHtml+visHtml;
         $$('[data-seek]',$('#vp-outline')).forEach(b=>b.onclick=()=>seekTo(+b.dataset.seek));
       };
 
+      const renderTranscript=()=>{
+        const tr=vdata.transcript||[];
+        if(!tr.length){
+          $('#vp-transcript').innerHTML='<p class="sm">No transcript stored yet. Process this lecture to generate a searchable, click-to-seek timestamped transcript.</p>';
+          return;
+        }
+        $('#vp-transcript').innerHTML=`<div class="row" style="margin-bottom:10px"><input type="text" id="tr-q" placeholder="Search transcript…"><span class="sm num" id="tr-cnt">${tr.length} lines</span></div><div class="col" id="tr-list" style="gap:4px"></div>`;
+        const drawList=q=>{
+          const ql=(q||'').trim().toLowerCase();
+          const filt=ql?tr.filter(s=>(s.text||'').toLowerCase().includes(ql)):tr;
+          $('#tr-cnt').textContent=`${filt.length} / ${tr.length}`;
+          $('#tr-list').innerHTML=filt.map(s=>`<button type="button" class="tr-line" data-st="${s.start_s}" data-en="${s.end_s}"><span class="ts-pill">${fmtTs(s.start_s)}</span><span>${ctx.esc(s.text)}</span></button>`).join('');
+          $$('.tr-line',$('#tr-list')).forEach(b=>b.onclick=()=>seekTo(+b.dataset.st));
+        };
+        drawList('');
+        $('#tr-q').oninput=e=>drawList(e.target.value);
+      };
+
+      const syncActiveTranscriptLine=()=>{
+        const list=$('#tr-list');if(!list||$('#vp-transcript')?.hidden)return;
+        $$('.tr-line',list).forEach(el=>{
+          const st=+el.dataset.st,en=+el.dataset.en;
+          const on=curTime>=st&&curTime<=Math.max(en,st+2);
+          el.classList.toggle('now',on);
+        });
+      };
+
+      const reloadArtifacts=async()=>{
+        try{
+          vdata=await ctx.api(`custom-routes/${encR}/video/${encV}`);
+          if(!alive)return;
+          meta=vdata.meta;
+          const st=$('#v-st');if(st)st.innerHTML=statusBadge(meta.status);
+          const rp=$('#v-reproc');if(rp)rp.textContent=meta.status==='ready'?'Re-process':'Process now';
+          renderProcBanner(meta.status,meta.stage_detail,null);
+          renderSummary();renderOutline();renderTranscript();
+        }catch(_){}
+      };
+
+      renderProcBanner(meta.status,meta.stage_detail,null);
+      renderSummary();
       renderNotes();
       renderOutline();
+      renderTranscript();
       $('#v-bm').onclick=()=>{showTab('notes');const t=$('#bm-ts');if(t)t.textContent=fmtTs(curTime);$('#bm-txt')?.focus()};
+
+      es=new EventSource(`/api/custom-routes/${encR}/events`);
+      es.onmessage=x=>{
+        if(!alive)return;
+        const ev=JSON.parse(x.data);
+        if(ev.video_id!==vid)return;
+        if(ev.t==='progress'){
+          const st=$('#v-st');if(st)st.innerHTML=statusBadge(ev.stage);
+          renderProcBanner(ev.stage,ev.detail,ev.frac);
+        }else if(ev.t==='video_done'||ev.t==='video_error'){
+          reloadArtifacts();
+          if(ev.t==='video_done')ctx.toast('Lecture processed! Notes, chapters, and transcript are ready.');
+        }
+      };
 
       /* Mount embedded YouTube player */
       const showFallback=msg=>{
@@ -653,13 +810,14 @@ window.Course=(()=>{
         curTime=t;
         const ct=$('#v-cur');if(ct)ct.textContent=fmtTs(t);
         const bt=$('#bm-ts');if(bt&&!$('#bm-txt')?.value)bt.textContent=fmtTs(t);
+        syncActiveTranscriptLine();
         if(st===1&&document.visibilityState==='visible'){
           if(lastTickS!=null&&t>lastTickS&&(t-lastTickS)<=15){
             saveHeartbeat([lastTickS,t]);
           }
           lastTickS=t;
         }
-      },4000);
+      },2500);
       scrollTo(0,0);
     };
 
@@ -668,6 +826,7 @@ window.Course=(()=>{
       leave(){
         alive=false;
         clearInterval(pollTimer);
+        es?.close();es=null;
         if(player&&typeof player.getCurrentTime==='function'){
           try{curTime=player.getCurrentTime()||curTime}catch(_){}
         }
