@@ -21,7 +21,7 @@ from engine.runner import Runner
 from engine.video_course.ingest import IngestionManager
 from engine.video_course.llama_manager import LlamaServerManager, scan_local_ggufs
 from engine.video_course.providers import LocalModelClient, check_prerequisites
-from engine.video_course.qa import stream_answer
+from engine.video_course.qa import generate_extra_practice_questions, grade_free_response, stream_answer
 from engine.video_course.store import CustomRouteStore
 from engine.video_course.verify import discover_playlist, verify_course_playlist
 
@@ -513,6 +513,77 @@ class H(http.server.BaseHTTPRequestHandler):
 
                 if action == "chat-clear":
                     return self.send(200, {"chat": CUSTOM_STORE.clear_chat(rid, vid)})
+
+                if action == "checkpoint":
+                    guide = CUSTOM_STORE.get_study_guide(rid, vid) or {}
+                    cp_id = b.get("checkpoint_id", "")
+                    cp = next((c for c in (guide.get("checkpoints") or []) if c.get("id") == cp_id), None)
+                    if not cp:
+                        return self.send(404, {"error": "unknown checkpoint"})
+                    sel = int(b.get("selected_idx", -1))
+                    correct = sel == int(cp.get("answer_idx", 0))
+                    vp = CUSTOM_STORE.record_checkpoint_answer(rid, vid, cp_id, sel, correct)
+                    return self.send(200, {
+                        "correct": correct,
+                        "answer_idx": int(cp.get("answer_idx", 0)),
+                        "explanation": cp.get("explanation", ""),
+                        "review_s": cp.get("review_s", 0),
+                        "progress": vp,
+                        "scores": CUSTOM_STORE.video_scores(rid, vid, vp=vp, guide=guide),
+                        "summary": CUSTOM_STORE.route_summary(rid),
+                    })
+
+                if action == "quiz":
+                    guide = CUSTOM_STORE.get_study_guide(rid, vid) or {}
+                    quiz = guide.get("quiz") or {}
+                    mcqs = quiz.get("mcq") or []
+                    frees = quiz.get("free_response") or []
+                    if b.get("free_question_id"):
+                        try:
+                            out = grade_free_response(
+                                CUSTOM_STORE, MODEL_CLIENT, rid, vid, b["free_question_id"], b.get("answer", "")
+                            )
+                            return self.send(200, out)
+                        except Exception as e:
+                            return self.send(400, {"error": str(e)})
+                    mcq_answers = b.get("mcq_answers") or {}
+                    if not mcq_answers:
+                        return self.send(400, {"error": "No quiz answers submitted."})
+                    by_id = {q["id"]: q for q in mcqs}
+                    results = {}
+                    for qid, sel in mcq_answers.items():
+                        q = by_id.get(qid)
+                        if not q:
+                            continue
+                        s_idx = int(sel)
+                        results[qid] = {
+                            "selected_idx": s_idx,
+                            "correct": s_idx == int(q.get("answer_idx", 0)),
+                            "answer_idx": int(q.get("answer_idx", 0)),
+                        }
+                    vp = CUSTOM_STORE.record_quiz_submission(
+                        rid, vid, mcq_results=results, total_questions=len(mcqs) + len(frees)
+                    )
+                    return self.send(200, {
+                        "results": results,
+                        "progress": vp,
+                        "scores": CUSTOM_STORE.video_scores(rid, vid, vp=vp, guide=guide),
+                        "summary": CUSTOM_STORE.route_summary(rid),
+                    })
+
+                if action == "quiz-generate":
+                    try:
+                        out = generate_extra_practice_questions(
+                            CUSTOM_STORE,
+                            MODEL_CLIENT,
+                            rid,
+                            vid,
+                            focus_concepts=b.get("focus_concepts"),
+                            count=b.get("count", 3),
+                        )
+                        return self.send(200, out)
+                    except Exception as e:
+                        return self.send(400, {"error": str(e)})
 
             return self.send(404, {"error": "not found"})
 
