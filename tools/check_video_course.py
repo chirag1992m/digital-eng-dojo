@@ -15,10 +15,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine.video_course.asr import parse_vtt
-from engine.video_course.ingest import IngestionManager
-from engine.video_course.keyframes import compute_dhash, hamming_distance, save_tiny_thumbnail
+from engine.video_course.ingest import IngestionManager, _pick_subtitle_lang, compute_backoff_s, is_rate_limit_error
+from engine.video_course.keyframes import compute_dhash, extract_deduped_keyframes, hamming_distance, save_tiny_thumbnail
 from engine.video_course.llama_manager import LlamaServerManager
-from engine.video_course.providers import extract_json_object, strip_thinking
+from engine.video_course.model_presets import MODEL_PRESETS, build_settings_patch, recommend_preset
+from engine.video_course.providers import extract_json_object, find_ffmpeg, strip_thinking
 from engine.video_course.qa import build_qa_messages, generate_extra_practice_questions, grade_free_response, stream_answer
 from engine.video_course.store import CustomRouteStore, build_aligned_chunks, merge_intervals, watched_seconds
 from engine.video_course.verify import heuristic_course_check, parse_youtube_playlist_url, verify_course_playlist
@@ -303,6 +304,18 @@ Today we derive the chain rule step by step.
         thumb = save_tiny_thumbnail(p1, pathlib.Path(td) / "t.webp")
         assert thumb.is_file() and thumb.stat().st_size > 0
 
+        # Real ffmpeg keyframe extraction smoke test (verifies -fps_mode vfr compatibility)
+        ff = find_ffmpeg()
+        if ff:
+            import subprocess
+            mp4 = pathlib.Path(td) / "synth.mp4"
+            subprocess.run(
+                [ff, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=4:size=320x240:rate=5", "-pix_fmt", "yuv420p", str(mp4)],
+                check=True,
+            )
+            kfs = extract_deduped_keyframes(mp4, pathlib.Path(td) / "frames", min_gap_s=1.0, max_gap_s=2.0, max_frames=10)
+            assert len(kfs) >= 1 and kfs[0]["path"].is_file()
+
 
 def test_ingestion_cleanup_and_resumability():
     """Verify ephemeral `.tmp/` is ALWAYS deleted (on success AND failure) and ready videos are skipped."""
@@ -582,6 +595,50 @@ def test_sync_resynth_and_portable_bundle():
         assert hits and "virtual memory" in hits[0]["combined_text"]
 
 
+def test_model_presets_and_settings_patch():
+    assert recommend_preset({"vram_gb": None}) == "compact"
+    assert recommend_preset({"vram_gb": 8.0}) == "compact"
+    assert recommend_preset({"vram_gb": 12.0}) == "balanced"
+    assert recommend_preset({"vram_gb": 24.0}) == "pro"
+    for name, p in MODEL_PRESETS.items():
+        assert p["llm"]["hf_repo"] and p["llm"]["gguf_file"].endswith(".gguf")
+        assert p["llm"]["mmproj_file"].endswith(".gguf")
+
+    patch = build_settings_patch("/tmp/m.gguf", "/tmp/mmproj.gguf", 16384, 99, "large-v3-turbo", embed_gguf_path="/tmp/emb.gguf")
+    assert patch["llm"]["mode"] == "managed" and patch["vision"]["mode"] == "same_as_llm"
+    assert patch["embeddings"]["mode"] == "managed" and patch["asr"]["mode"] == "smart_hybrid"
+
+
+def test_rate_limit_backoff_and_subtitle_cooldown():
+    assert is_rate_limit_error("HTTP Error 429: Too Many Requests")
+    assert is_rate_limit_error("rate limit exceeded")
+    assert not is_rate_limit_error("HTTP Error 404: Not Found")
+
+    assert compute_backoff_s(1, jitter=False) == 30.0
+    assert compute_backoff_s(2, jitter=False) == 90.0
+    assert compute_backoff_s(3, jitter=False) == 270.0
+    assert compute_backoff_s(4, jitter=False) == 300.0
+    assert 30.0 <= compute_backoff_s(1, jitter=True) <= 37.5
+
+    assert _pick_subtitle_lang({"en-US": [], "fr": []}, "en") == "en-US"
+    assert _pick_subtitle_lang({"es": [], "en-orig": []}, "en") == "en-orig"
+    assert _pick_subtitle_lang({"fr": []}, "en") is None
+
+    with tempfile.TemporaryDirectory() as td:
+        mgr = IngestionManager(CustomRouteStore(td), LlamaServerManager(), FakeLLMClient({}))
+        try:
+            assert not mgr.subtitle_cooldown_active()
+            mgr.trigger_subtitle_cooldown(60.0)
+            assert mgr.subtitle_cooldown_active()
+            # Interruptible wait exits immediately on shutdown
+            mgr.shutdown()
+            t0 = time.time()
+            assert mgr._interruptible_wait(30.0) is False
+            assert time.time() - t0 < 1.0
+        finally:
+            mgr.shutdown()
+
+
 def main():
     tests = [
         test_url_parsing,
@@ -593,6 +650,8 @@ def main():
         test_qa_timestamp_window_and_spoiler_free,
         test_checkpoints_quizzes_and_feynman_grading,
         test_sync_resynth_and_portable_bundle,
+        test_model_presets_and_settings_patch,
+        test_rate_limit_backoff_and_subtitle_cooldown,
         test_http_api_smoke,
     ]
     for fn in tests:
