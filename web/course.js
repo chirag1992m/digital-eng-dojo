@@ -148,13 +148,16 @@ window.Course=(()=>{
         <div class="row"><button class="go" data-nav="${resumeHref}">${res&&res.resume_s>5?`Resume (${fmtTs(res.resume_s)}) →`:'Open Course →'}</button><button data-nav="#course/${r.id}">Course Roadmap</button></div>
       </article>`;
     }).join('');
-    const addCard=`<article class="route-card add-course-card">
+    return cards;
+  }
+
+  function renderAddCard(){
+    return`<article class="route-card add-course-card">
       <div class="row sb"><h2>Make your own route</h2><span class="badge">Local AI</span></div>
       <p class="sm">Paste any YouTube course playlist. Digital Eng Dojo verifies it is a real course, processes one lecture at a time with local models (deleting raw video right after), and saves notes, timestamped Q&amp;A, and quizzes locally.</p>
       <div class="row" style="margin-top:auto"><button class="go" id="hub-add-course">+ Add YouTube Course</button><button id="hub-import-bundle">Import bundle</button><button id="hub-models">Local models</button></div>
       <input type="file" id="hub-import-file" accept=".json,application/json" hidden>
     </article>`;
-    return cards+addCard;
   }
 
   function bindHub(root){
@@ -1261,6 +1264,7 @@ window.Course=(()=>{
   return{
     init(c){ctx=c},
     renderHubCards,
+    renderAddCard,
     bindHub,
     openWizard,
     openSettings,
