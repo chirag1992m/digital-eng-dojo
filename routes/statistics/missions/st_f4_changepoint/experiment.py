@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_nile
 
 
 def run(m, lab, shift_sigma=1.5):
@@ -76,9 +77,28 @@ def run(m, lab, shift_sigma=1.5):
     lab.metric("BOCPD E[r_t] at t = 135", float(expected_rl[135]), "steps", f"MAP = {int(map_rl[135])} (15 steps after shift)")
     lab.metric("BOCPD E[r_t] at t = 255", float(expected_rl[255]), "steps", f"MAP = {int(map_rl[255])} (15 steps after 2nd shift)")
 
+    _real_data(m, lab)
     lab.answer("cusum_delay", ref_delay)
     lab.answer("bocpd_rl_135", float(expected_rl[135]))
     lab.goal(
         ref_delay < 20.0 and ref_far < 15.0 and expected_rl[135] < 35.0,
         f"CUSUM mean delay = {ref_delay:.1f} steps ({ref_far:.1f}% FAR); BOCPD E[r_135] collapsed from {expected_rl[119]:.1f} to {expected_rl[135]:.1f}.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    year, flow = load_nile()
+    base = flow[:20]
+    z = (flow - base.mean()) / base.std(ddof=1)
+    alarms, _, S = m.cusum_detect(z, 0.0, 0.5, 4.0)
+    _, run_len, _ = m.bocpd(z, 0.01, 0.0, 1.0, 2.0, 2.0)
+    lab.chart("real_nile", "Real data: annual flow of the Nile, monitored year by year (first 20 years as baseline)", "year", "detector value")
+    for t, y in enumerate(year):
+        lab.point("real_nile", "CUSUM for a drop (alarm above 4)", int(y), float(S[t]))
+        lab.point("real_nile", "BOCPD expected years since change", int(y), float(run_len[t]))
+    start = year - np.round(run_len)
+    lab.metric("Nile: first CUSUM alarm", int(year[alarms[0]]) if len(alarms) else 0, "", f"by 1910 BOCPD dates the change to {int(start[year == 1910][0])}; mean flow {flow[year < 1899].mean():.0f} up to 1898, {flow[year >= 1899].mean():.0f} after")

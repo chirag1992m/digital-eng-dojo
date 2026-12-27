@@ -34,5 +34,7 @@ Finally, implement **BIC** (`-2 * log_lik + num_params * log(n)`) so you can sel
 **Full covariance vs isotropic k-means.** On parallel slanted ellipses whose length exceeds the gap between neighbors, Euclidean nearest-centroid (k-means) cuts every ellipse crosswise—getting barely ~`55–65%` accuracy. By learning the tilted off-diagonal entries of `Sigma_k`, EM aligns each Gaussian along the cluster ridge and recovers `>95%` accuracy.
 
 **Why BIC beats raw log-likelihood for picking `K`.** Adding extra Gaussians can *always* raise the training log-likelihood by carving up noise. BIC charges `log(n)` nats per extra free parameter (in 2-D, each added component costs 6 parameters: 1 weight + 2 mean coords + 3 covariance entries). Past `K_true`, the complexity penalty outweighs the tiny likelihood gain, producing a crisp V-shaped minimum right at `K_true`.
+
+**On real data.** On 210 real wheat kernels described by area and groove length, BIC picks **K = 3**, the true number of varieties, without seeing a label. The three components match the varieties for **93%** of kernels. The margin over K = 2 is not huge (805 against 819), so treat BIC as evidence and not as proof.
 """,
 )

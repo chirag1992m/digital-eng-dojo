@@ -47,5 +47,7 @@ Look at the two headline surprises in causal inference:
 
 1. **Double Robustness works like a safety net.** When the outcome model is misspecified (`misspec="outcome"`), pure outcome regression fails badly—yet AIPW uses the correctly specified propensity weights to correct the residual bias `(Y - mu)` and lands right on `2.00`. Flip the knob to `misspec="propensity"`: now IPW fails badly, while AIPW leans on the correct outcome model and *still* lands on `2.00`! AIPW is consistent whenever **either** nuisance model is right, and semiparametrically efficient when both are.
 2. **More controls can make bias worse.** In a DAG, a confounder sits on a backdoor path $A \\leftarrow X \\rightarrow Y$ and *must* be adjusted for. A **collider** sits downstream of both treatment and outcome ($A \\rightarrow C \\leftarrow Y$). Conditioning on $C$ creates a spurious negative correlation between $A$ and $Y$—flipping a strong positive `+2.00` effect all the way to negative! Never control for variables measured after treatment without drawing the DAG first.
+
+**On real data.** In Berkeley's 1973 admissions, women were admitted **14 points** less often than men. Weighting both sexes to the same mix of departments turns that into **+4.3 ± 3.6** points in women's favour. All three estimators agree because department is the only covariate. Read it carefully: department comes *after* sex and is not a confounder, so this is not a total causal effect. It says the gap arose from where people applied, and says nothing about why.
 """,
 )

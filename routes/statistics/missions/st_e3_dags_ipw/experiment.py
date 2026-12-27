@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_berkeley
 from stat_lab.datasets import make_confounded_observational
 from stat_lab.math_utils import sigmoid
 
@@ -75,6 +76,7 @@ def run(m, lab, misspec="outcome"):
     lab.metric("Doubly Robust AIPW", round(est_aipw, 2), f"± {1.96 * se_aipw:.2f}", "95% influence-function CI")
     lab.metric("With collider control", round(est_collider, 2), "", "sign flipped by collider bias!")
 
+    _real_data(m, lab)
     lab.answer("aipw_ate", round(est_aipw, 2))
     lab.answer("collider_ate", round(est_collider, 2))
 
@@ -86,3 +88,22 @@ def run(m, lab, misspec="outcome"):
         and abs(est_collider - true_ate) > 1.0
     )
     lab.goal(ok, f"AIPW = {est_aipw:.2f} (true {true_ate:.2f}); naive = {est_naive:.2f}, collider-adjusted = {est_collider:.2f}.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    dept, female, admitted = load_berkeley()
+    A, Y = female.astype(np.float64), admitted.astype(np.float64)
+    D = np.eye(6)[dept][:, 1:]
+    e = np.array([np.mean(A[dept == d]) for d in range(6)])[dept]
+    naive = m.naive_ate(Y, A)
+    ipw = m.ipw_hajek(Y, A, e)
+    reg, mu1, mu0 = m.outcome_regression_ate(D, A, Y)
+    dr, se = m.aipw_ate(Y, A, e, mu1, mu0)
+    lab.chart("real_berkeley", "Real data: Berkeley admissions 1973, women's minus men's admission rate (4526 applicants)", "comparison", "difference (pp)", kind="bar", ref={"y": 0.0, "label": "no gap"})
+    for name, v in (("as reported", naive), ("IPW by department", ipw), ("regression by department", reg), ("doubly robust", dr)):
+        lab.bar("real_berkeley", name, 100.0 * v, "women − men")
+    lab.metric("Berkeley: raw admission gap", 100.0 * naive, "pp", f"{100 * dr:+.1f} ± {196 * se:.1f} pp once both sexes have the same mix of departments")

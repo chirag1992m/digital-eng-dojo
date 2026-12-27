@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_bike, load_heart
 from stat_lab.math_utils import sigmoid
 
 
@@ -101,7 +102,33 @@ def run(m, lab, overdisp=0.5):
     lab.metric("Pearson dispersion phi", round(mean_phi, 2), "", f"emp SD {emp_sd:.3f} vs naive SE {np.mean(naive_ses):.3f}")
     lab.metric("Overdispersed 95% CI coverage", round(cov_quasi_pct, 1), "% quasi", f"naive Poisson = {cov_naive_pct:.1f}%")
 
+    _real_data(m, lab)
     lab.answer("irls_iters", irls_iters)
     lab.answer("dispersion", round(mean_phi, 2))
     ok = (abs(beta_p[1] - true_beta[1]) < 0.15) and (np.min(pois_preds) > 0.0) and (cov_quasi_pct >= 90.0)
     lab.goal(ok, f"Poisson slope {beta_p[1]:.3f} (true {true_beta[1]:.2f}), 0 negative predictions (OLS had {neg_ols}), quasi-Poisson coverage {cov_quasi_pct:.1f}%.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    B = load_bike()
+    hour = np.eye(24)[B["hr"].astype(np.int64)]
+    X = np.column_stack([hour, B["temp"] - 0.5, B["hum"] - 0.6, B["workingday"], B["yr"]])
+    y = B["cnt"]
+    beta, se, _ = m.irls_poisson(X, y)
+    mu = np.exp(X @ beta)
+    phi = m.dispersion_estimate(y, mu, X.shape[1])
+    lab.chart("real_bike", "Real data: hourly bike rentals, spread around a Poisson regression", "predicted rentals per hour", "variance of actual rentals", logx=True, logy=True)
+    order = np.argsort(mu)
+    for g in np.array_split(order, 20):
+        a = float(np.mean(mu[g]))
+        lab.point("real_bike", "observed", a, float(np.mean((y[g] - mu[g]) ** 2)))
+        lab.point("real_bike", "Poisson assumes", a, a)
+    lab.metric("Bike rentals: dispersion", phi, "", f"Poisson assumes 1, so standard errors must grow {np.sqrt(phi):.1f}x")
+    H = load_heart()
+    Z = np.column_stack([H[k] for k in ("ejection_fraction", "serum_creatinine", "age")])
+    b, s, _ = m.irls_logistic(np.column_stack([np.ones(len(Z)), (Z - Z.mean(axis=0)) / Z.std(axis=0)]), H["DEATH_EVENT"])
+    lab.metric("Heart failure: odds ratio per SD of ejection fraction", float(np.exp(b[1])), "", f"95% CI {np.exp(b[1] - 1.96 * s[1]):.2f} to {np.exp(b[1] + 1.96 * s[1]):.2f}; an association, not a treatment effect")

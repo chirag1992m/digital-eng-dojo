@@ -45,5 +45,7 @@ Right-censoring is informative of survival length even when censoring itself is 
 1. **Why naive averages collapse.** Throwing away censored rows deletes the right tail of the survival distribution. On the treated arm (true median `15.8`), dropping censored users shrinks the reported median down to roughly half the truth—and the bias grows worse the shorter your observation window.
 2. **Kaplan–Meier keeps every person in the denominator while they are at risk.** Each censored observation contributes survival evidence right up to the moment they leave follow-up, then exits the risk set cleanly without counting as a failure.
 3. **Cox PH skips the baseline hazard altogether.** By conditioning on who is still at risk at each observed failure time, Cox's partial likelihood cancels out the unknown baseline hazard $h_0(t)$ and estimates the multiplicative hazard ratio $\\exp(\\beta)$ directly—even with ~50% censoring.
+
+**On real data.** Among 299 real heart-failure patients, about **40%** of those with an ejection fraction of 30% or lower were still alive at 200 days, against **74%** of the rest (log-rank p = **3e-8**). Two thirds of all patients were alive when last contacted, so dropping them would be absurd. In the Cox model, a standard deviation more creatinine goes with a hazard ratio of **1.43**. These are prognostic associations, not effects of treatment.
 """,
 )

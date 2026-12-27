@@ -37,5 +37,7 @@ The **"n = 30 is enough for CLT"** rule of thumb is dangerously distribution-dep
 - **Cauchy(0, 1)** has infinite mean and variance. The average of `n` Cauchy variables is still Cauchy(0, 1), so scaling by `√n` makes it *diverge* rather than converge.
 
 On bounded random variables (`Bernoulli(0.5)`), **Markov's inequality** doesn't even decay with `n`, **Chebyshev** decays algebraically as `1 / n` (12.5% at `n = 200`), and **Hoeffding** decays exponentially as `2 exp(-2 n ε²)` (3.66% at `n = 200`, 0.07% at `n = 400`) — vastly tighter once `n ε²` grows, while still remaining a valid non-asymptotic upper bound above the empirical tail probability.
+
+**On real data.** Means of real wine alcohol readings are close to normal at `n = 5` (KS distance **0.04**). Means of earthquake energies are still far from it at `n = 80` (**0.26**), and need about `n = 1280` to come as close (**0.035**). The theorem holds for both, but it does not say how long you have to wait. (With 2,000 simulated means, distances near 0.02 are just sampling noise.)
 """,
 )

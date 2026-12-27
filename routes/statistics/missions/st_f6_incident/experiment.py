@@ -1,5 +1,6 @@
 import pathlib
 import numpy as np
+from stat_lab.real import load_monthly
 from engine.harness import load_module
 
 CAUSE = "Random 80/20 shuffling leaks adjacent future timestamps into training"
@@ -111,4 +112,22 @@ def run(m, lab, ar_phi=0.97):
     lab.metric("Bandit regret (this code)", float(reg_code[-1]), "at T=1000", f"{best_code:.1f}% pulls on best arm")
     lab.metric("Bandit regret (fixed)", float(reg_good[-1]), "at T=1000", f"{best_good:.1f}% pulls on best arm")
 
+    _real_data(m, lab)
     lab.answer("cause", CAUSE)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    good = load_module(pathlib.Path(__file__).resolve().parent / "solution.py", "healthy_st_f6_real")
+    co2, jobless, industry = load_monthly()
+    lab.chart("real_corr", "Real data: monthly CO2 at Mauna Loa vs US industrial production, 1959-2024", "pipeline", "reported |correlation|", kind="bar")
+    r = {name: float(mod.check_series_correlation(co2, industry)) for name, mod in (("this code", m), ("fixed pipeline", good))}
+    for name, v in r.items():
+        lab.bar("real_corr", name, abs(v), "|r|")
+    lab.metric("CO2 vs industrial production: r (this code)", r["this code"], "", f"month-to-month changes: {r['fixed pipeline']:.2f}")
+    keep = jobless[:732]
+    fit = {name: float(mod.evaluate_ar_forecaster(keep, p=5, train_frac=0.8, seed=0)[0]) for name, mod in (("this code", m), ("fixed pipeline", good))}
+    lab.metric("US unemployment 1959-2019: one-month R² (this code)", fit["this code"], "", f"fixed = {fit['fixed pipeline']:.3f}")

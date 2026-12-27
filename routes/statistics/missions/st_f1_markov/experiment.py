@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_bike
 
 
 def make_prism_chain():
@@ -99,9 +100,35 @@ def run(m, lab, bridge_p=0.05):
     lab.metric("Mixing time (bottleneck)", t_mix_slow, "steps", f"{t_mix_slow / max(1, t_mix_fast):.1f}× slower")
     lab.metric("Hitting time 0 → 5 (bottleneck)", float(h_slow[0]), "steps", f"vs {h_fast[0]:.1f} in prism")
 
+    _real_data(m, lab)
     lab.answer("gap_bottle", gap_slow)
     lab.answer("t_mix_bottle", t_mix_slow)
     lab.goal(
         gap_slow < 0.15 and t_mix_slow > 5 * t_mix_fast,
         f"Bottleneck gap = {gap_slow:.4f}, mixing time = {t_mix_slow} steps ({t_mix_slow / max(1, t_mix_fast):.1f}× slower than prism).",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    B = load_bike()
+    w = np.minimum(B["weathersit"].astype(np.int64) - 1, 2)
+    later = w[B["yr"] == 1]
+    w = w[B["yr"] == 0]
+    P = np.zeros((3, 3))
+    np.add.at(P, (w[:-1], w[1:]), 1.0)
+    P /= P.sum(axis=1, keepdims=True)
+    pi = m.stationary_distribution(P)
+    seen = np.bincount(later, minlength=3) / len(later)
+    lab.chart("real_weather", "Real data: Washington DC weather as a Markov chain (fitted on 2011, forecast starting from rain)", "hours ahead", "probability")
+    names, p = ("clear", "misty", "rain or snow"), np.array([0.0, 0.0, 1.0])
+    for h in range(0, 37):
+        for name, v in zip(names, p):
+            lab.point("real_weather", name, h, float(v))
+        p = p @ P
+    hit = m.expected_hitting_times(P, [2])
+    lab.metric("Weather: long-run share of clear hours", 100.0 * float(pi[0]), "%", f"2012 had {100 * seen[0]:.1f}%; total variation distance {m.total_variation(pi, seen):.3f}")
+    lab.metric("Weather: expected hours from clear sky to rain", float(hit[0]), "hours", f"spectral gap {m.spectral_gap(P):.3f}")

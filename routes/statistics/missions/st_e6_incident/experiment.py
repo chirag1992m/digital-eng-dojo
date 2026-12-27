@@ -1,5 +1,6 @@
 import pathlib
 import numpy as np
+from stat_lab.real import load_heart, load_berkeley
 from engine.harness import load_module
 from stat_lab.datasets import make_confounded_observational, make_survival_cohort
 
@@ -55,4 +56,25 @@ def run(m, lab, collider_strength=1.4):
     lab.metric("Median retention (this code)", round(med_this, 2), "time", f"fixed = {med_good:.2f}, true = {true_med:.2f}")
     lab.metric("IPW ATE with e=0.002 (this code)", round(ipw_this, 2), "", f"fixed = {ipw_good:.2f}, true = {true_ate:.2f}")
 
+    _real_data(m, lab)
     lab.answer("cause", CAUSE)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    good = load_module(pathlib.Path(__file__).resolve().parent / "solution.py", "healthy_st_e6_real")
+    H = load_heart()
+    k = H["ejection_fraction"] <= 25
+    t, d = H["time"][k], H["DEATH_EVENT"][k]
+    med = {name: float(mod.median_survival_estimate(t, d)) for name, mod in (("This code", m), ("Fixed pipeline", good))}
+    lab.chart("real_heart", f"Real data: median survival of {int(k.sum())} patients with severe heart failure ({int(np.sum(d == 0))} still alive at last contact)", "pipeline", "median survival (days)", kind="bar")
+    for name, v in med.items():
+        lab.bar("real_heart", name, v, "Median survival")
+    lab.metric("Severe heart failure: median survival (this code)", med["This code"], "days", f"fixed = {med['Fixed pipeline']:.0f}")
+    dept, female, admitted = load_berkeley()
+    e = np.array([np.mean(female[dept == j]) for j in range(6)])[dept]
+    gap = [100.0 * float(mod.weighted_ipw(admitted, female, e)) for mod in (m, good)]
+    lab.metric("Berkeley 1973: department-weighted admission gap (this code)", gap[0], "pp", f"fixed = {gap[1]:.1f} pp: clipping at 5% alters one department where only {100 * e.min():.1f}% of applicants were women")

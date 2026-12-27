@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_heart
 
 
 def run(m, lab, true_d=0.25):
@@ -81,6 +82,7 @@ def run(m, lab, true_d=0.25):
     lab.metric("Type M at n = 20", tm20, "×", "average |est|/d given p < 0.05")
     lab.metric("Outlier power: Welch vs MW", mw_pwr - w_pwr, "pp gain", f"MW {mw_pwr:.1f}% vs Welch {w_pwr:.1f}%")
 
+    _real_data(m, lab)
     lab.answer("n_req", n_req)
     lab.answer("type_m", tm20)
     tm_ok = (tm20 > 2.2) if true_d <= 0.25 else (tm20 > 1.3)
@@ -88,3 +90,21 @@ def run(m, lab, true_d=0.25):
         tm_ok and pwr_at_req >= 73.0 and mw_pwr > w_pwr + 15.0,
         f"Type M at n=20 is {tm20:.2f}×, power at n_req={n_req} is {pwr_at_req:.1f}%, and Mann-Whitney ({mw_pwr:.1f}%) beats Welch t ({w_pwr:.1f}%) under outliers.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    H = load_heart()
+    died = H["DEATH_EVENT"] == 1
+    lab.chart("real_heart", "Real data: 96 heart-failure patients who died vs 203 who survived follow-up", "measurement", "-log10 p-value", kind="bar", ref={"y": 1.301, "label": "p = 0.05"})
+    out = {}
+    for key, label in (("serum_creatinine", "creatinine"), ("ejection_fraction", "ejection fraction"), ("age", "age"), ("creatinine_phosphokinase", "CPK enzyme"), ("platelets", "platelets")):
+        a, b = H[key][died], H[key][~died]
+        out[key] = (m.welch_ttest(a, b)[2], m.permutation_test(a, b, n_perm=2000, seed=0), m.mann_whitney_u(a, b)[1])
+        for name, p in zip(("Welch t", "permutation", "Mann-Whitney"), out[key]):
+            lab.bar("real_heart", label, float(-np.log10(max(p, 1e-12))), name)
+    t, perm, u = out["serum_creatinine"]
+    lab.metric("Creatinine: Mann-Whitney p", f"{u:.1e}", "", f"Welch t gives {t:.1e} on the same skewed data; permutation {perm:.1e} (its floor is 1/2001)")

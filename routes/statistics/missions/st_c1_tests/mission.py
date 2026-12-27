@@ -50,5 +50,7 @@ At `d = 0.25` and `n = 20` per arm, the standard error of the difference is `0.3
 Sizing the test properly (`n ≈ 16 (σ / mde)² ≈ 252` per arm for `d = 0.25`) fixes both problems at once: power crosses 80% and Type M exaggeration drops near `1.1×`.
 
 Finally, the heavy-tailed comparison shows why test choice matters on skewed product metrics (like revenue or session duration): just 5% extreme outliers blow up the sample variance inside Welch's denominator and cut its power dramatically, while rank-based Mann-Whitney U ignores outlier magnitude and stays sharp.
+
+**On real data.** Comparing 96 heart-failure patients who died with 203 who survived, creatinine differs under every test, but the strength varies: Welch's t gives **6e-5** and Mann-Whitney **2e-10**, because ranks are not inflated by a few extreme readings. The permutation p-value stops at **5e-4**, its floor with 2,000 shuffles. Platelets and the CPK enzyme show no clear difference. These are associations in one hospital group, not causes of death.
 """,
 )

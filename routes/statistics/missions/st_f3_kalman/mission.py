@@ -36,5 +36,7 @@ Implement `kalman_predict`, `kalman_update`, and `kalman_filter_and_smooth` in p
 **2. Uncertainty swells during blackout and snaps back on re-acquisition.** Between `t = 40` and `t = 59`, no updates occur: `kalman_predict` keeps adding `Q` every step, so position standard deviation `√P_{0,0}` climbs monotonically. The instant GPS returns at `t = 60`, the large `P_pred` produces a large Kalman gain `K`, snapping the estimate and uncertainty straight back onto the truth.
 
 **3. Smoothing sees around corners.** The causal filter cannot know the vehicle accelerated during the tunnel until `t = 60`. The RTS backward pass propagates the `t = 60` fix backward through `G_t = P_{t|t} Fᵀ P_{t+1|t}⁻¹`, slashing blackout error and turning the sawtooth uncertainty ramp into a low symmetric arch.
+
+**On real data.** On 100 years of real Nile flow, we hid 1921 to 1940 from the filter. It carries on with a flat forecast, and the smoother's uncertainty doubles from about **48** to **99** in the middle of the gap. All **20** hidden measurements fall inside the 95% band. That band includes the measurement noise, not only the uncertainty about the underlying level.
 """,
 )

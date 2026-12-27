@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_quakes
 
 
 def _naive_variance(x):
@@ -101,6 +102,7 @@ def run(m, lab, contamination=0.02):
     lab.metric("10% trimmed mean RMSE", active_res["10% trimmed mean"], "ms")
     lab.metric("Median-of-means RMSE", active_res["Median-of-means (11)"], "ms")
 
+    _real_data(m, lab)
     lab.answer("mean_rmse", active_res["Sample mean"])
     lab.answer("mom_rmse", active_res["Median-of-means (11)"])
 
@@ -115,3 +117,23 @@ def run(m, lab, contamination=0.02):
         ok,
         f"Welford error at 1e9 = {welford_err_1e9:.2e} (naive {naive_err_1e9:.1f}); at 2% contamination MoM cuts RMSE {bench['Sample mean'] / bench['Median-of-means (11)']:.1f}x.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    day, mag = load_quakes()
+    energy = 10.0 ** (1.5 * (mag - 7.0))
+    lab.chart("real_quakes", f"Real data: average energy of the {len(mag)} magnitude 5+ earthquakes of 2023, as they arrived", "earthquakes seen", "mean energy (one magnitude 7 = 1)")
+    w = m.WelfordStats()
+    for i, e in enumerate(energy, start=1):
+        w.update(float(e))
+        if i % 40 == 0 or i == len(energy):
+            seen = energy[:i]
+            lab.point("real_quakes", "running mean (Welford)", i, float(w.mean))
+            lab.point("real_quakes", "median of means (11 blocks)", i, m.median_of_means(seen, num_blocks=11))
+            lab.point("real_quakes", "10% trimmed mean", i, m.trimmed_mean(seen, 0.1))
+    top = 100.0 * float(np.sort(energy)[-2:].sum() / energy.sum())
+    lab.metric("Earthquakes: energy from the largest two", top, "%", f"mean {w.mean:.4f}, median {np.median(energy):.4f}, excess kurtosis {w.kurtosis():.0f}")

@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_wine
 from stat_lab.math_utils import norm_pdf
 
 
@@ -52,6 +53,27 @@ def run(m, lab, kernel="gaussian"):
     lab.metric("LOO-CV bandwidth", h_cv, "", f"ISE = {ise_cv:.4f}")
     lab.metric("ISE reduction", reduction, "%", f"{ise_silv / max(ise_cv, 1e-12):.1f}x lower error")
 
+    _real_data(m, lab)
     lab.answer("silv_bw", round(h_silv, 2))
     lab.answer("cv_bw", round(h_cv, 2))
     lab.goal(h_cv < h_silv and reduction >= 40.0, f"LOO-CV (h={h_cv:.2f}) cut ISE by {reduction:.1f}% vs Silverman (h={h_silv:.2f}).")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    W, white = load_wine()
+    x = W["total sulfur dioxide"][np.random.default_rng(0).permutation(len(white))[:600]]
+    h_rule = m.silverman_bandwidth(x)
+    h_cv, _ = m.cv_bandwidth(x, np.geomspace(2.0, 60.0, 14))
+    grid = np.linspace(0.0, 280.0, 71)
+    lab.chart("real_wine", "Real data: total sulfur dioxide in 600 wines, red and white mixed", "total SO2 (mg/L)", "density")
+    curves = {}
+    for name, h in ((f"Silverman h = {h_rule:.1f}", h_rule), (f"cross-validated h = {h_cv:.1f}", h_cv), ("too wide h = 50", 50.0)):
+        curves[name] = m.kde_eval(grid, x, h)
+        for g, v in zip(grid, curves[name]):
+            lab.point("real_wine", name, float(g), float(v))
+    peaks = [int(np.sum((c[1:-1] > c[:-2]) & (c[1:-1] > c[2:]))) for c in curves.values()]
+    lab.metric("Wine SO2: peaks found", peaks[1], "", f"cross-validated h; Silverman finds {peaks[0]}, h = 50 finds {peaks[2]}. Red averages {W['total sulfur dioxide'][white == 0].mean():.0f}, white {W['total sulfur dioxide'][white == 1].mean():.0f} mg/L")

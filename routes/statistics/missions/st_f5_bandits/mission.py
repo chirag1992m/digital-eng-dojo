@@ -37,5 +37,7 @@ Implement `run_eps_greedy`, `run_ucb1`, and `run_thompson_beta` in pure NumPy.
 **3. Why Thompson Sampling wins in practice.** UCB1 treats every arm as having the worst-case variance `0.25` and ignores the shape of the Beta posterior. Thompson Sampling adapts automatically to the actual Bernoulli variance `p_i (1 − p_i)` with zero tuning constant `c`, matching the Lai–Robbins information-theoretic lower bound asymptotically.
 
 **4. Small gaps are harder (`1 / Δ` scaling).** Lower the `gap` knob to `0.04`: separating `0.48` from `0.52` requires ~4× more evidence, so UCB1 and Thompson take longer to flatten—yet both still cleanly outpace constant `ε`-greedy.
+
+**On real data.** With arms set to a real bank's conversion rates by month (7% to 44%), choosing at random would lose about **406** conversions in 1,500 calls. ε-greedy loses **78**, because it never stops exploring; Thompson sampling loses **30** and UCB1 **22**. The rates are real but the replay is simulated: a real month cannot be chosen like an arm, and its rate also reflects who was called.
 """,
 )

@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_mushrooms
 from stat_lab.math_utils import norm_pdf, rankdata
 
 
@@ -119,6 +120,7 @@ def run(m, lab, sep=3.5):
     lab.metric("Cross-entropy H(P, Q_fwd)", ce_fwd, "bits", f"H(P) = {h_p:.3f} + KL = {kl_fwd:.3f}")
     lab.metric("Quadratic Y = X^2", mi_quad, "bits MI", f"|Pearson r| = {r_quad:.3f} (linearly blind)")
 
+    _real_data(m, lab)
     lab.answer("rev_kl_mu", abs(mu_rev))
     lab.answer("quad_mi", mi_quad)
 
@@ -134,3 +136,25 @@ def run(m, lab, sep=3.5):
         ok,
         f"Forward KL μ={mu_fwd:.2f}, σ={sd_fwd:.2f}; Reverse KL μ={mu_rev:.2f}, σ={sd_rev:.2f}; quadratic MI={mi_quad:.2f} bits vs |r|={r_quad:.3f}.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    M = load_mushrooms()
+    y = M["poisonous"]
+    h = m.entropy(np.bincount(y) / len(y))
+    info = {}
+    for name, c in M.items():
+        if name != "poisonous":
+            joint = np.zeros((2, int(c.max()) + 1))
+            np.add.at(joint, (y, c), 1.0 / len(y))
+            info[name] = m.mutual_information(joint)
+    lab.chart("real_mushrooms", f"Real data: bits each trait reveals about whether a mushroom is poisonous ({h:.3f} bits to learn)", "trait", "mutual information (bits)", kind="bar",
+              ref={"y": h, "label": "everything"})
+    ranked = sorted(info, key=info.get, reverse=True)
+    for name in ranked[:7] + ["cap shape", "veil type"]:
+        lab.bar("real_mushrooms", name, info[name], "mutual information")
+    lab.metric(f"Mushrooms: bits from {ranked[0]}", info[ranked[0]], "bits", f"out of {h:.3f}; next is {ranked[1]} with {info[ranked[1]]:.2f}")

@@ -46,5 +46,7 @@ Every one of these three bugs compiles cleanly, returns finite floats, and passe
 **2. Dropping right-censored users (`median_survival_estimate`).** Filtering to `times[events == 1]` throws away every retained customer who hadn't churned yet, slicing the reported median survival by more than 40%. The fix: compute the Kaplan–Meier product-limit survival curve $S(t)$ keeping censored users in the risk set until censoring, and take the first time $S(t) \\le 0.5$.
 
 **3. Raw unclipped Horvitz–Thompson IPW (`weighted_ipw`).** Dividing by unclipped propensities `e ≈ 0.002` assigns weight `500` to a single row, and without Hájek normalization the weights do not even sum to `n`. Clipping propensities to `[0.05, 0.95]` and dividing by the sum of weights stabilizes the estimate immediately.
+
+**On real data.** The survival bug on real patients: among people with severe heart failure, the broken code reports a median survival of **66 days** because it drops everyone still alive at last contact. Kaplan-Meier gives **135 days**. Clipping has a price as well. In Berkeley's 1973 admissions, one department really had only 4.3% women, and clipping at 5% moves the weighted gap from **4.3** to **3.8** points. (Collider bias stays simulated, since only then is the true effect known.)
 """,
 )

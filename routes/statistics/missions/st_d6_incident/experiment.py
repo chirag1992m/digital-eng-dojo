@@ -1,6 +1,7 @@
 import math
 import pathlib
 import numpy as np
+from stat_lab.real import load_quakes
 from engine.harness import load_module
 
 CAUSE = "The asymmetric log-normal proposal omits the Hastings Jacobian correction log(x_prop) - log(x)"
@@ -90,4 +91,24 @@ def run(m, lab, proposal_sigma=0.5):
     lab.metric("Split-R̂ on drifting chains", rhat_res["this code"][2], "", f"healthy = {rhat_res['healthy pipeline'][2]:.2f}")
     lab.metric("WAIC chosen degree", best_deg["this code"], "", f"healthy = {best_deg['healthy pipeline']} (true = 2)")
 
+    _real_data(m, lab)
     lab.answer("cause", CAUSE)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    good = load_module(pathlib.Path(__file__).resolve().parent / "solution.py", "healthy_st_d6_real")
+    day, mag = load_quakes()
+    n, T = int(np.sum((mag >= 7.0) & (day < 90.0))), 3.0
+    log_post = lambda r: (n - 1.0) * math.log(r) - T * r if r > 0.0 else -math.inf
+    exact = n / T
+    lab.chart("real_quakes", f"Real data: monthly rate of magnitude 7+ earthquakes, given {n} in the first 90 days of 2023", "pipeline", "posterior mean rate per month", kind="bar",
+              ref={"y": exact, "label": f"exact posterior mean {exact:.2f}"})
+    out = {}
+    for name, mod in (("this code", m), ("healthy pipeline", good)):
+        out[name] = float(np.mean(mod.lognormal_mh(log_post, x0=exact, sigma=0.5, n_steps=12000, seed=3, burn_in=300)[0]))
+        lab.bar("real_quakes", name, out[name], "posterior mean")
+    lab.metric("Magnitude 7+ rate (this code)", out["this code"], "per month", f"healthy = {out['healthy pipeline']:.2f}, exact = {exact:.2f}")

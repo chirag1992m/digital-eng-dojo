@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_grades
 from stat_lab.datasets import make_ab_with_pre_metric
 
 
@@ -70,6 +71,7 @@ def run(m, lab, rho=0.75):
             f"CUPED p = {p_cup:.4f} (SE = {se_cup:.4f}, lift = {lift:+.3f}, detected cleanly!).",
         )
 
+    _real_data(m, lab)
     lab.answer("var_red", var_red_sel)
     lab.answer("ess_mult", ess_sel)
     pwr_ok = (cup_pwr > raw_pwr + 2.0) if rho >= 0.5 else (cup_pwr >= raw_pwr - 1.0)
@@ -77,3 +79,26 @@ def run(m, lab, rho=0.75):
         max_theory_err <= 4.0 and pwr_ok,
         f"Max deviation from ρ² across sweep is {max_theory_err:.2f} pp; CUPED power ({cup_pwr:.1f}%) beats raw ({raw_pwr:.1f}%) at ρ = {rho}.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    lab.chart("real_grades", "Real data: variance of a grade experiment removed by CUPED (students split at random, no effect)", "covariate known before the experiment", "variance removed (%)", kind="bar")
+    rng = np.random.default_rng(0)
+    out = {}
+    for subject, label in (("por", "Portuguese"), ("mat", "maths")):
+        g1, g2, g3 = load_grades(subject)
+        for x, when in ((g1, "first-period grade"), (g2, "second-period grade")):
+            err = []
+            for _ in range(150):
+                t = rng.permutation(len(x)) < len(x) // 2
+                lift, _, _, red, _, _ = m.cuped_ab_test(g3[~t], x[~t], g3[t], x[t])
+                err.append((g3[t].mean() - g3[~t].mean(), lift, red))
+            raw, adj = np.sqrt(np.mean(np.array(err)[:, :2] ** 2, axis=0))
+            out[label, when] = (raw, adj, 100.0 * (1.0 - (adj / raw) ** 2))
+            lab.bar("real_grades", f"{label}: {when}", out[label, when][2], "variance removed")
+    raw, adj, red = out["Portuguese", "first-period grade"]
+    lab.metric("Grades: typical error of the measured lift", adj, "points", f"{raw:.2f} without CUPED; like having {(raw / adj) ** 2:.1f}x as many students")

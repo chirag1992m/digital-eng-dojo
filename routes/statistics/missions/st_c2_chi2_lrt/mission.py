@@ -50,5 +50,7 @@ Even a 2% drop on one arm looks tiny in a dashboard table (`50.5%` vs `49.5%`), 
 Why does a 2% logging drop wreck the experiment? Because telemetry loss is almost never uniform across users: slow mobile devices, ad blockers, redirects, and quick bouncers disappear first—and those users convert at a much lower rate than engaged users. Removing 2% of non-converters from Treatment mathematically inflates Treatment's observed conversion rate by `1 / 0.98 = +2.04%` relative, causing **over 80% of pure A/A runs** at `N = 200k` to report a fake statistically significant win.
 
 Always run `check_srm(..., alpha=0.001)` automatically before reading a single metric.
+
+**On real data.** Do earthquakes prefer a weekday? For 1,780 quakes in 2023 the test says no (**p = 0.50**), as it should. For Berkeley's 1973 graduate admissions, admission and sex are clearly related overall (χ² = **92**), yet tested department by department, only **1 of 6** is significant. The pooled test is not wrong. It answers a different question, because men and women applied to different departments.
 """,
 )

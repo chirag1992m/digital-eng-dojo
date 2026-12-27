@@ -45,5 +45,7 @@ Three practical lessons come straight out of the experiment:
 1. **Link functions respect domain geometry.** OLS draws a straight line right through zero and predicts negative counts at low $x$, while under-predicting the exponential rise at high $x$. Poisson IRLS operates linearly on $\\log\\mu$ and maps smoothly back through $\\exp(\\eta) > 0$.
 2. **IRLS is Newton-Raphson in disguise.** Because canonical-link GLMs have strictly convex negative log-likelihoods, IRLS uses the exact Fisher information curvature at every iteration—achieving quadratic convergence in ~5–7 iterations where first-order gradient descent crawls for over a hundred steps.
 3. **Check dispersion on every count model.** A Poisson GLM assumes $\\operatorname{Var}(Y\\mid x) = \\mu$. Real event counts almost always exhibit extra-Poisson heterogeneity ($\\operatorname{Var} = \\mu + \\alpha\\mu^2$), yielding Pearson dispersion $\\hat\\phi > 1$. Naive Poisson SEs shrink by $\\sqrt{\\hat\\phi}$ and destroy CI coverage; inflating SEs by $\\sqrt{\\hat\\phi}$ (quasi-Poisson) or switching to Negative Binomial immediately fixes inference.
+
+**On real data.** Real hourly bike rentals have a dispersion of **39**, where Poisson assumes 1, even after accounting for hour, weather, year and working day. Standard errors must grow by **6.3×**. For heart failure, one standard deviation more ejection fraction goes with an odds ratio of **0.44** for death (95% CI 0.31 to 0.61). That is an association, not the effect of a treatment.
 """,
 )

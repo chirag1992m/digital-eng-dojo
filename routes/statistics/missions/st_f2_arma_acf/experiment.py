@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_monthly
 
 
 def simulate_ar2(n=700, phi=(1.1, -0.55), intercept=1.0, sigma=1.0, seed=42):
@@ -98,9 +99,36 @@ def run(m, lab, ar_order=2):
     lab.metric("Spurious |t|>2 (levels)", spurious_pct, "%", f"mean R² = {mean_r2_lvl:.3f}")
     lab.metric("False |t|>2 (differenced)", diff_fp_pct, "%", f"mean R² = {mean_r2_diff:.4f}")
 
+    _real_data(m, lab)
     lab.answer("pacf_lag2", float(r_pacf[2]))
     lab.answer("spurious_pct", spurious_pct)
     lab.goal(
         avg_ar_rmse < avg_naive_rmse and diff_fp_pct < 12.0,
         f"AR({ar_order}) RMSE = {avg_ar_rmse:.3f} vs naive {avg_naive_rmse:.3f}; differencing cuts spurious |t|>2 from {spurious_pct:.1f}% to {diff_fp_pct:.1f}%.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    co2, _, _ = load_monthly()
+    d = np.diff(co2)
+    train, test = d[:-120], co2[-120:]
+    r = m.acf(train, 36)
+    lab.chart("real_acf", "Real data: autocorrelation of monthly CO2 changes at Mauna Loa, 1959-2014", "lag (months)", "autocorrelation")
+    for k in range(37):
+        lab.point("real_acf", "ACF", k, float(r[k]))
+    lab.chart("real_co2", "Real data: ten-year CO2 forecast from data up to 2014", "year", "CO2 (ppm)")
+    out = {}
+    for p in (2, 13, 24):
+        c, b, _ = m.fit_ar(train, p)
+        path = co2[-121] + np.cumsum(m.forecast_ar(train, c, b, 120))
+        out[p] = float(np.sqrt(np.mean((path - test) ** 2)))
+        if p != 13:
+            for k in range(0, 120, 3):
+                lab.point("real_co2", f"AR({p}) forecast", 2015 + k / 12, float(path[k]))
+    for k in range(0, 120, 3):
+        lab.point("real_co2", "measured", 2015 + k / 12, float(test[k]))
+    lab.metric("CO2: ten-year forecast error, AR(24)", out[24], "ppm RMSE", f"AR(2) {out[2]:.1f}, AR(13) {out[13]:.1f}; ACF at lag 12 is {r[12]:.2f}")

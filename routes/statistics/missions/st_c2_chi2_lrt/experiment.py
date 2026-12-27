@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_quakes, load_berkeley
 
 
 def _simulate_ab_batch(rng, n_total, drop_rate, n_trials):
@@ -92,6 +93,7 @@ def run(m, lab, drop_rate=0.02):
     lab.metric("Fake conversion wins", fake_200k, "%", f"mean illusory lift {mean_lift_200k:+.2f}% rel")
     lab.metric("Mean |χ² − G|", chi2_vs_g_gap, "", "Pearson vs Wilks agreement at N = 200k")
 
+    _real_data(m, lab)
     lab.answer("srm_power", srm_200k)
     lab.answer("fake_win", fake_200k)
     if drop_rate == 0.0:
@@ -101,3 +103,27 @@ def run(m, lab, drop_rate=0.02):
         ok = srm_200k > 75.0 and fake_200k > 65.0
         msg = f"At {100 * drop_rate:.1f}% drop and N=200k, SRM catches {srm_200k:.1f}% of runs while unguarded tests falsely ship {fake_200k:.1f}%."
     lab.goal(ok, msg)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    day, mag = load_quakes()
+    names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    share = np.array([53, 52, 52, 52, 52, 52, 52]) / 365.0
+    lab.chart("real_weekday", "Real data: do earthquakes prefer a weekday? (magnitude 5+, 2023)", "weekday", "earthquakes", kind="bar")
+    obs = np.bincount(np.floor(day).astype(np.int64) % 7, minlength=7).astype(np.float64)
+    for d in range(7):
+        lab.bar("real_weekday", names[d], obs[d], "observed")
+        lab.bar("real_weekday", names[d], float(obs.sum() * share[d]), "expected if uniform")
+    chi, _, p_all = m.chi2_gof(obs, obs.sum() * share)
+    first = np.floor(day)[np.r_[True, np.diff(day) > 0.5]].astype(np.int64)
+    quiet = np.bincount(first % 7, minlength=7).astype(np.float64)
+    p_quiet = m.chi2_gof(quiet, quiet.sum() * share)[2]
+    lab.metric("Weekday test, all earthquakes: p", p_all, "", f"χ² = {chi:.0f}; p = {p_quiet:.2f} using only the {int(quiet.sum())} that follow 12 quiet hours")
+    dept, female, admitted = load_berkeley()
+    table = lambda k: np.array([[np.sum(k & (female == f) & (admitted == a)) for a in (1, 0)] for f in (0, 1)], dtype=np.float64)
+    p_dept = [m.chi2_independence(table(dept == d))[2] for d in range(6)]
+    lab.metric("Berkeley 1973, admission vs sex: χ²", m.chi2_independence(table(dept >= 0))[0], "", f"pooled over departments; within departments, p < 0.05 in only {sum(p < 0.05 for p in p_dept)} of 6")

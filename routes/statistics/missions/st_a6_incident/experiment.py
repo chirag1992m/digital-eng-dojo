@@ -1,5 +1,6 @@
 import pathlib
 import numpy as np
+from stat_lab.real import load_sms, load_bank
 from engine.harness import load_module
 
 CAUSE = "estimate_ppv weights false positives by prior instead of (1 - prior), ignoring the base rate"
@@ -74,4 +75,27 @@ def run(m, lab, base_rate=0.01):
     lab.metric("1e9-shifted var (this code)", var_this_1e9, "", f"healthy = {var_good_1e9:.4f}")
     lab.metric("Overall conversion (this code)", kpi_this, "%", f"healthy = {kpi_good:.2f}%")
 
+    _real_data(m, lab)
     lab.answer("cause", CAUSE)
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    good = load_module(pathlib.Path(__file__).resolve().parent / "solution.py", "healthy_st_a6_real")
+    has, spam, words = load_sms()
+    lab.chart("real_sms", f"Real data: how often is a text with this word spam? ({100 * np.mean(spam):.1f}% of 5574 texts are)", "word", "P(spam | word) (%)", kind="bar")
+    out = {}
+    for w in ("free", "call", "stop", "you"):
+        h = has[:, words.index(w)]
+        sens, spec = float(np.mean(h[spam == 1])), float(np.mean(~h[spam == 0]))
+        out[w] = [100.0 * float(mod.estimate_ppv(float(np.mean(spam)), sens, spec)) for mod in (m, good)] + [100.0 * float(np.mean(spam[h]))]
+        for name, v in zip(("this code", "healthy pipeline", "counted directly"), out[w]):
+            lab.bar("real_sms", w, v, name)
+    lab.metric("Texts with 'call': P(spam) (this code)", out["call"][0], "%", f"healthy = {out['call'][1]:.1f}%, direct count = {out['call'][2]:.1f}%")
+    y, month = load_bank()
+    conv, calls = np.bincount(month, weights=y, minlength=12), np.bincount(month, minlength=12)
+    lab.metric("Bank campaign: overall conversion (this code)", 100.0 * float(m.overall_conversion_rate(conv, calls)), "%",
+               f"healthy = {100 * float(good.overall_conversion_rate(conv, calls)):.1f}% over {len(y):,} calls in 12 months")

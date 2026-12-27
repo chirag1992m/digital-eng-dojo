@@ -39,5 +39,7 @@ Both networks are doubly stochastic with the exact same uniform stationary distr
 **2. Metastability traps both Markov chains and MCMC samplers.** Starting in cluster A, the chain rapidly equilibrates *within* A (fast eigenvalues) and then lingers there for dozens of steps waiting to cross the bottleneck. This is the exact geometric reason multimodal posteriors defeat random-walk Metropolis-Hastings.
 
 **3. Hitting times scale inversely with the bottleneck.** Try lowering `bridge_p` to `0.01`: the spectral gap drops to `~0.0066`, the mixing time rockets past 300 steps, and expected hitting time across the bridge explodes in proportion to `1 / bridge_p`.
+
+**On real data.** A 3-state chain fitted to Washington DC's hourly weather in 2011 predicts **65.3%** clear hours in the long run; 2012 had **66.0%**. The spectral gap is **0.22**, so starting from rain, the forecast is almost the long-run average after a day: in this model, today's weather says little about the day after tomorrow. From a clear hour, the expected wait for rain or snow is **37 hours**.
 """,
 )

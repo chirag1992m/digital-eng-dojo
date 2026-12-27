@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_quakes
 
 
 def _trigamma(z):
@@ -64,9 +65,33 @@ def run(m, lab, shape=1.5):
     lab.metric("MoM efficiency (n=300)", emom300, "%", f"Var={vmom300:.4f} ({vmom300/vmle300:.2f}x wider)")
     lab.metric("Poisson empirical SE (n=100)", pois_se_emp, "", f"Wald SE={pois_se_wald:.3f} (theory 0.200)")
 
+    _real_data(m, lab)
     lab.answer("mle_eff", round(emle300, 1))
     lab.answer("mom_eff", round(emom300, 1))
     ok = emle300 >= 80.0 and vmle300 <= 0.70 * vmom300
     if shape >= 3.5:
         ok = emle300 >= 80.0 and vmle300 < vmom300
     lab.goal(ok, f"At n=300 (k={shape}): MLE efficiency {emle300:.1f}% vs MoM {emom300:.1f}% (MoM variance is {vmom300/vmle300:.2f}x MLE).")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    day, mag = load_quakes()
+    big = day[mag >= 6.0]
+    counts = np.bincount(np.floor(day).astype(np.int64), minlength=365)
+    fit = m.poisson_mle(counts)
+    lam = float(fit["lam"])
+    lab.chart("real_quakes", "Real data: magnitude 5+ earthquakes per day in 2023", "earthquakes in a day", "number of days")
+    pmf = np.exp(-lam)
+    for k in range(0, 21):
+        lab.point("real_quakes", "observed", k, int(np.sum(counts == k)))
+        lab.point("real_quakes", "Poisson fit", k, 365.0 * float(pmf))
+        pmf *= lam / (k + 1)
+    gaps = np.maximum(np.diff(big), 1e-3)
+    shape, scale, info = m.gamma_mle(gaps)
+    se = float(m.cramer_rao_se(info)[0])
+    lab.metric("Earthquakes: variance / mean of daily counts", float(np.var(counts) / np.mean(counts)), "", f"a Poisson process gives 1; fitted rate {lam:.2f} a day, busiest day {counts.max()}")
+    lab.metric("Earthquakes: Gamma shape of M6+ waiting times", shape, "", f"± {se:.2f} standard error; memoryless waiting gives 1")

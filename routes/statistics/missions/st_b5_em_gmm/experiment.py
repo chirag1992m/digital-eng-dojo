@@ -1,5 +1,6 @@
 import itertools
 import numpy as np
+from stat_lab.real import load_seeds
 
 
 def _make_slanted_clusters(K_true, n_per=160, seed=1977):
@@ -97,7 +98,28 @@ def run(m, lab, K_true=3):
     lab.metric("GMM recovery accuracy", gmm_acc, "%", f"vs isotropic k-means {km_acc:.1f}%")
     lab.metric("EM iterations", len(hist) - 1, "steps", "monotonic climb" if monotonic else "non-monotonic!")
 
+    _real_data(m, lab)
     lab.answer("bic_k", bic_best_k)
     lab.answer("gmm_acc", round(gmm_acc, 1))
     ok = (bic_best_k == K_true) and monotonic and (gmm_acc >= km_acc + 15.0)
     lab.goal(ok, f"BIC chose K={bic_best_k} (true {K_true}); GMM got {gmm_acc:.1f}% vs k-means {km_acc:.1f}%.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    X, variety = load_seeds()
+    Z = X[:, [0, 6]]
+    Z = (Z - Z.mean(axis=0)) / Z.std(axis=0)
+    lab.chart("real_seeds", "Real data: how many wheat varieties? (210 kernels, area and groove length, labels hidden)", "number of components K", "BIC (lower is better)")
+    bic, fits = {}, {}
+    for K in (1, 2, 3, 4, 5, 6):
+        runs = [m.fit_gmm(Z, K, seed=s) for s in range(4)]
+        fits[K] = max(runs, key=lambda r: r["log_lik"])
+        bic[K] = m.gmm_bic(fits[K]["log_lik"], len(Z), K, 2)
+        lab.point("real_seeds", "BIC", K, bic[K])
+    label = np.argmax(fits[3]["gamma"], axis=1)
+    pure = 100.0 * sum(int(np.bincount(variety[label == k]).max()) for k in np.unique(label)) / len(label)
+    lab.metric("Wheat: K chosen by BIC", min(bic, key=bic.get), "", f"3 true varieties; the 3-component fit matches them for {pure:.0f}% of kernels")

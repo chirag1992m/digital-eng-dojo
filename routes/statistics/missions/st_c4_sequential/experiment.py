@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_bank
 
 
 def run(m, lab, looks=20):
@@ -87,9 +88,37 @@ def run(m, lab, looks=20):
     lab.metric("mSPRT A/A FPR", msprt_fpr, "%", f"avg stop look {msprt_stop_mean:.1f}/{K} on Δ=0.20")
     lab.metric("mSPRT power (Δ = 0.20)", msprt_pwr, "%", f"vs fixed-horizon {100.0 * fixed_alt / n_alt:.1f}%")
 
+    _real_data(m, lab)
     lab.answer("peeking_fpr", naive_fpr)
     lab.answer("msprt_fpr", msprt_fpr)
     lab.goal(
         naive_fpr > 10.0 and obf_fpr <= 5.0 and msprt_fpr <= 5.0 and msprt_pwr >= 75.0,
         f"Naive peeking hits {naive_fpr:.1f}% false positives; OBF ({obf_fpr:.1f}%) and mSPRT ({msprt_fpr:.1f}%) stay ≤ 5% while catching {msprt_pwr:.1f}% of real lifts.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    y, _ = load_bank()
+    K, batch, reps = 14, 400, 400
+    var = float(np.var(y))
+    n = batch * np.arange(1, K + 1)
+    z_obf = np.asarray(m.obrien_fleming_boundary(0.05, K))
+    rng = np.random.default_rng(0)
+    stop = {"peek at p < 0.05": np.zeros(K), "O'Brien-Fleming": np.zeros(K), "always-valid (mSPRT)": np.zeros(K)}
+    for _ in range(reps):
+        pick = y[rng.choice(len(y), size=2 * K * batch, replace=False)].reshape(2, K, batch).sum(axis=2)
+        total = np.cumsum(pick[1] - pick[0]).astype(np.float64)
+        zs = np.array([m.fixed_horizon_z(t / k, math.sqrt(2.0 * var / k)) for t, k in zip(total, n)])
+        hits = (zs[:, 1] < 0.05, np.abs(zs[:, 0]) > z_obf, m.msprt_pvalue(total, n, 2.0 * var, tau2=0.0005) < 0.05)
+        for name, h in zip(stop, hits):
+            stop[name] += np.maximum.accumulate(h)
+    lab.chart("real_bank", "Real data: 400 A/A tests replayed on 45,211 real sales calls, random arms, no effect", "look", "tests falsely declared (%)", ref={"y": 5.0, "label": "5%"})
+    for name, v in stop.items():
+        for k in range(K):
+            lab.point("real_bank", name, k + 1, 100.0 * v[k] / reps)
+    last = [100.0 * v[-1] / reps for v in stop.values()]
+    lab.metric("Sales calls: false wins when peeking", last[0], "%", f"O'Brien-Fleming {last[1]:.1f}%, always-valid {last[2]:.1f}%, on 14 looks at real outcomes")

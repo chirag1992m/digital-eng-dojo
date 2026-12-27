@@ -43,7 +43,7 @@ the 40-second architecture race. The sixth act, "Beyond text", covers images (Vi
 tables (TabPFN), 3D point clouds and weather forecasting. Every act includes a realistic debugging incident mission.
 
 ### Route 2: Statistics & Probability (6 acts, 36 missions)
-A pure Python & NumPy route (no SciPy required, runs in seconds on CPU) inspired by Wasserman's *All of Statistics*,
+A pure Python & NumPy route (no SciPy required, runs in seconds on CPU) with real public data in every experiment, inspired by Wasserman's *All of Statistics*,
 Blitzstein & Hwang's *Introduction to Probability*, Casella & Berger, McElreath's *Statistical Rethinking*, Gelman's
 *BDA3*, Efron & Hastie's *Computer Age Statistical Inference*, Kohavi's *Trustworthy Online Controlled Experiments*,
 Hernán & Robins, Hyndman's *FPP3*, and classic engineering/stats blogs (Seeing Theory, Chris Olah, Evan Miller, Michael

@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_heart
 from stat_lab.datasets import make_survival_cohort
 
 
@@ -83,6 +84,7 @@ def run(m, lab, hazard_ratio=0.55):
     lab.metric("Cox PH hazard ratio", round(cox_hr, 3), "", f"true HR = {hazard_ratio:.2f}, beta = {beta[0]:.3f}")
     lab.metric("Log-rank chi2", round(chi2, 2), "", f"p = {p_lr:.2e}")
 
+    _real_data(m, lab)
     lab.answer("naive_median", round(naive_med, 2))
     lab.answer("cox_hr", round(cox_hr, 3))
 
@@ -90,3 +92,25 @@ def run(m, lab, hazard_ratio=0.55):
     nv_err = abs(naive_med - true_med_treat)
     ok = (abs(cox_hr - hazard_ratio) < 0.18) and (km_err < nv_err / 2.0 or hazard_ratio <= 0.4)
     lab.goal(ok, f"Cox HR = {cox_hr:.3f} (true {hazard_ratio:.2f}); KM median err = {km_err:.2f} vs naive err = {nv_err:.2f}.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    H = load_heart()
+    t, d, weak = H["time"], H["DEATH_EVENT"], (H["ejection_fraction"] <= 30).astype(np.int64)
+    lab.chart("real_heart", "Real data: survival of 299 heart-failure patients by pumping strength", "days of follow-up", "share still alive (%)")
+    at = {}
+    for g, name in ((1, f"ejection fraction 30% or lower ({int(weak.sum())})"), (0, f"above 30% ({int((1 - weak).sum())})")):
+        times, surv, _ = m.kaplan_meier(t[weak == g], d[weak == g])
+        lab.point("real_heart", name, 0, 100.0)
+        for a, s in zip(times, surv):
+            lab.point("real_heart", name, float(a), 100.0 * float(s))
+        at[g] = 100.0 * float(surv[times <= 200][-1])
+    _, p = m.log_rank_test(t, d, weak)
+    Z = np.column_stack([H[k] for k in ("ejection_fraction", "serum_creatinine", "age")])
+    _, hr = m.cox_ph_fit(t, d, (Z - Z.mean(axis=0)) / Z.std(axis=0))
+    lab.metric("Heart failure: alive at 200 days, weak hearts", at[1], "%", f"{at[0]:.0f}% for the others; log-rank p = {p:.1e}")
+    lab.metric("Heart failure: hazard ratio per SD of creatinine", float(hr[1]), "", f"ejection fraction {hr[0]:.2f}, age {hr[2]:.2f}; associations, not treatment effects")

@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_wine
 
 
 def _make_target(mean, rho):
@@ -65,6 +66,7 @@ def run(m, lab, rho=0.9):
     lab.metric(f"Final exact ELBO (ρ={rho})", sel["exact_elbo"], "nats", f"ceiling = {sel['opt_elbo']:.3f} nats")
     lab.metric("Variance collapse at ρ = 0.95", fitted[0.95]["var_ratio"], "× true", "more than 10× too narrow!")
 
+    _real_data(m, lab)
     lab.answer("var_ratio", ref9["var_ratio"])
     lab.answer("mean_err", ref9["mean_err"])
 
@@ -73,3 +75,42 @@ def run(m, lab, rho=0.9):
           and abs(sel["var_ratio"] - (1.0 - rho * rho)) < 0.06)
     lab.goal(ok,
              f"At ρ={rho}: ELBO {sel['exact_elbo']:.3f} (ceiling {sel['opt_elbo']:.3f}), mean error {sel['mean_err']:.3f}, var ratio {sel['var_ratio']:.3f} (theory {1.0 - rho * rho:.3f}).")
+
+
+# --- real data ---
+
+def _wine_posterior():
+    """Logistic regression of 'rated 6 or better' on density and residual sugar for 400 white wines, N(0, 2.5^2) priors."""
+    W, white = load_wine()
+    i = np.where(white == 1)[0][:400]
+    X = np.column_stack([W[k][i] for k in ("density", "residual sugar")])
+    X = np.column_stack([np.ones(len(X)), (X - X.mean(axis=0)) / X.std(axis=0)])
+    y = (W["quality"][i] >= 6).astype(np.float64)
+
+    def log_p(b):
+        eta = X @ b
+        return float(y @ eta - np.sum(np.logaddexp(0.0, eta)) - 0.08 * (b @ b))
+
+    def grad(b):
+        return X.T @ (y - 1.0 / (1.0 + np.exp(-(X @ b)))) - 0.16 * b
+
+    b = np.zeros(3)
+    for _ in range(12):
+        p = 1.0 / (1.0 + np.exp(-(X @ b)))
+        prec = (X.T * (p * (1.0 - p))) @ X + 0.16 * np.eye(3)
+        b = b + np.linalg.solve(prec, grad(b))
+    return log_p, grad, b, np.linalg.inv(prec)
+
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    log_p, grad, mode, cov = _wine_posterior()
+    mu, sd, hist = m.fit_mean_field_vi(log_p, grad, 3, steps=500, lr=0.03, n_mc=16, seed=0)
+    true_sd = np.sqrt(np.diag(cov))
+    rho = float(cov[1, 2] / (true_sd[1] * true_sd[2]))
+    lab.chart("real_wine", f"Real data: is a white wine rated 6 or better? Posterior SDs (density and sugar coefficients correlate at {rho:.2f})", "coefficient", "posterior SD", kind="bar")
+    for name, a, b in zip(("intercept", "density", "residual sugar"), true_sd, sd):
+        lab.bar("real_wine", name, float(a), "Laplace approximation (full covariance)")
+        lab.bar("real_wine", name, float(b), "mean-field VI")
+    lab.metric("Wine: mean-field SD / reference SD for density", float(sd[1] / true_sd[1]), "", f"intercept {sd[0] / true_sd[0]:.2f}; means agree ({mu[1]:.2f} vs {mode[1]:.2f})")

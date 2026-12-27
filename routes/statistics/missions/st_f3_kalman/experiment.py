@@ -1,4 +1,5 @@
 import numpy as np
+from stat_lab.real import load_nile
 
 
 def simulate_target(T=100, obs_noise=3.0, seed=7):
@@ -79,9 +80,31 @@ def run(m, lab, obs_noise=3.0):
     lab.metric("RTS RMSE (blackout)", rts_gap_rmse, "m", f"all steps = {rts_all_rmse:.2f} m")
     lab.metric("Hidden velocity RMSE", rts_vel_rmse, "m/step", f"Kalman = {kf_vel_rmse:.2f} (never observed!)")
 
+    _real_data(m, lab)
     lab.answer("kf_obs_rmse", kf_obs_rmse)
     lab.answer("rts_gap_rmse", rts_gap_rmse)
     lab.goal(
         kf_obs_rmse < 0.72 * raw_obs_rmse and rts_all_rmse < kf_all_rmse and rts_gap_rmse < kf_gap_rmse,
         f"Kalman observed RMSE = {kf_obs_rmse:.2f} m vs GPS {raw_obs_rmse:.2f} m; RTS blackout RMSE = {rts_gap_rmse:.2f} m vs Kalman {kf_gap_rmse:.2f} m.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    year, flow = load_nile()
+    zs = flow[:, None].copy()
+    gap = (year >= 1921) & (year <= 1940)
+    zs[gap] = np.nan
+    I = np.eye(1)
+    xf, Pf, xs, Ps = m.kalman_filter_and_smooth(zs, I, I, 1469.0 * I, 15099.0 * I, np.array([1000.0]), 1e6 * I)
+    lab.chart("real_nile", "Real data: annual flow of the Nile at Aswan, with 1921-1940 hidden from the filter", "year", "flow (10^8 m³)")
+    for t, y in enumerate(year):
+        lab.point("real_nile", "measured", int(y), float(flow[t]))
+        lab.point("real_nile", "filter", int(y), float(xf[t, 0]))
+        lab.point("real_nile", "smoother", int(y), float(xs[t, 0]))
+    sd = np.sqrt(Ps[:, 0, 0])
+    inside = np.abs(flow[gap] - xs[gap, 0]) < 1.96 * np.sqrt(Ps[gap, 0, 0] + 15099.0)
+    lab.metric("Nile: smoother uncertainty inside the gap", float(sd[gap].max()), "10^8 m³", f"{sd[~gap].min():.0f} at best elsewhere; {int(inside.sum())} of 20 hidden years fall in the 95% band")

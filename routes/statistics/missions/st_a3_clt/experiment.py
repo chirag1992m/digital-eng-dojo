@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_quakes, load_wine
 
 
 def run(m, lab, eps=0.1):
@@ -80,6 +81,7 @@ def run(m, lab, eps=0.1):
     lab.metric("Cauchy KS (n=256)", ks_table["Cauchy(0,1)"][256], "KS", "never converges")
     lab.metric(f"Hoeffding bound (n=200, eps={eps})", hoeff_200_pct, "%", f"Chebyshev {cheb_200_pct:.1f}%, empirical {100 * emp_at_200:.2f}%")
 
+    _real_data(m, lab)
     lab.answer("pareto_ks", pareto_128)
     lab.answer("hoeffding_200", hoeff_200_pct)
 
@@ -96,3 +98,21 @@ def run(m, lab, eps=0.1):
         ok,
         f"Uniform {ks_table['Uniform(0,1)'][256]:.3f}, Exp {ks_table['Exponential(1)'][256]:.3f} (<0.05); Cauchy {ks_table['Cauchy(0,1)'][256]:.3f} (>0.30); Hoeffding beats Chebyshev by {ch_400 / max(hf_400, 1e-12):.0f}x at n=400.",
     )
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    _, mag = load_quakes()
+    alcohol = load_wine()[0]["alcohol"]
+    rng = np.random.default_rng(0)
+    lab.chart("real_clt", "Real data: how far are sample means from normal?", "sample size n", "KS distance to N(0, 1)", logx=True, logy=True)
+    out = {}
+    for name, pop in (("wine alcohol content", alcohol), ("earthquake energy", 10.0 ** (1.5 * (mag - 7.0)))):
+        for n in (5, 20, 80, 320, 1280):
+            z = m.clt_z_scores(rng.choice(pop, size=(2000, n)), float(np.mean(pop)), float(np.std(pop)))
+            out[name, n] = m.ks_distance_to_normal(z)
+            lab.point("real_clt", name, n, out[name, n])
+    lab.metric("KS distance at n = 1280: earthquakes", out["earthquake energy", 1280], "", f"wine alcohol {out['wine alcohol content', 1280]:.3f} (already {out['wine alcohol content', 5]:.3f} at n = 5)")

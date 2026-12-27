@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from stat_lab.real import load_sms
 
 
 def run(m, lab, prevalence=0.005):
@@ -60,6 +61,7 @@ def run(m, lab, prevalence=0.005):
     lab.metric("After 1 pos + 1 neg", ppv_pos_neg, "%", "cancels back to prior")
     lab.metric("Grid MAP hypothesis", float(rates[int(np.argmax(grid_post))]), "", f"posterior mass {float(np.max(grid_post)):.3f}")
 
+    _real_data(m, lab)
     lab.answer("ppv1", ppv1)
     lab.answer("ppv2", ppv2)
 
@@ -68,3 +70,25 @@ def run(m, lab, prevalence=0.005):
     grid_ok = bool(np.all(np.isfinite(grid_post)) and abs(float(np.sum(grid_post)) - 1.0) < 1e-9 and int(np.argmax(grid_post)) == 2)
     ok = bench1 < 40.0 and bench2 > 95.0 and grid_ok
     lab.goal(ok, f"At 0.5% prevalence: 1 positive = {bench1:.1f}% (<40%), 2 positives = {bench2:.1f}% (>95%), grid sum = {float(np.sum(grid_post)):.6f}.")
+
+
+# --- real data ---
+
+def _real_data(m, lab):
+    """The same functions on a real public dataset."""
+    lab.status("Running on real data", 0.95)
+    has, spam, words = load_sms()
+    H, s, H_te, s_te = has[:3000], spam[:3000], has[3000:], spam[3000:]
+    prior = float(np.mean(s))
+    p_spam = (H[s == 1].sum(axis=0) + 0.5) / (np.sum(s == 1) + 1.0)
+    p_ham = (H[s == 0].sum(axis=0) + 0.5) / (np.sum(s == 0) + 1.0)
+    lab.chart("real_sms", f"Real data: P(spam | message contains the word), {100 * prior:.0f}% of texts are spam", "word", "P(spam) (%)", kind="bar",
+              ref={"y": 100.0 * prior, "label": "prior"})
+    for w in ("claim", "txt", "free", "call", "you", "later"):
+        j = words.index(w)
+        lab.bar("real_sms", w, 100.0 * m.posterior(prior, float(p_spam[j]), float(p_ham[j])), "Bayes' rule")
+        lab.bar("real_sms", w, 100.0 * float(np.mean(s_te[H_te[:, j]])), "observed in 2574 later texts")
+    lr_yes, lr_no = p_spam / p_ham, (1.0 - p_spam) / (1.0 - p_ham)
+    post = np.array([m.log_odds_update(prior, np.where(h, lr_yes, lr_no)) for h in H_te])
+    caught, false = 100.0 * float(np.mean(post[s_te == 1] > 0.5)), 100.0 * float(np.mean(post[s_te == 0] > 0.5))
+    lab.metric("Text messages: spam caught", caught, "%", f"combining 24 words in log-odds; {false:.1f}% of genuine texts flagged")

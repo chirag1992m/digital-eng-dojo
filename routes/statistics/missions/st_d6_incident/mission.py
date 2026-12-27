@@ -38,4 +38,6 @@ Run the experiment first to compare this code against the healthy pipeline. Diag
 **2. Broken `compute_split_rhat`.** Forgetting both to split chains in half and to multiply `var(means)` by `n` shrinks the between-chain term by `1/n`. Even when chains are frozen in completely separate modes (`-3` vs `+3`) or drifting monotonically, the broken diagnostic reassuringly prints `R̂ ≈ 1.00–1.02`.
 
 **3. Missing `p_waic` penalty in `select_model_waic`.** Returning raw in-sample `lppd` ignores model complexity, so an overfit degree-10 polynomial always beats the true quadratic. Subtracting `p_waic = sum_i Var_s(log p(y_i | θ_s))` restores out-of-sample predictive accuracy and selects `degree = 2`.
+
+**On real data.** The missing correction matters most when data are scarce. Only 6 earthquakes of magnitude 7+ struck in the first 90 days of 2023, so the exact posterior mean is **2.00** a month. The fixed sampler gives **2.00**; the broken one gives **1.67**. Dropping the Jacobian acts like quietly deleting one of the six earthquakes.
 """)
