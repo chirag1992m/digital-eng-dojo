@@ -206,9 +206,9 @@ window.Course=(()=>{
         const c=s[slot]||{},st=srv[slot]||{};
         const isManaged=c.mode==='managed',isExt=c.mode==='external';
         return`<section class="cfg-card" data-slot="${slot}">
-          <div class="row sb"><div><b>${ctx.esc(title)}</b> <span class="sm">${ctx.esc(desc)}</span></div><div class="row gap-sm">${slotBadge(st.state)}${c.mode!=='disabled'&&c.mode!=='same_as_llm'?`<button type="button" class="sm" data-act="test" data-s="${slot}">Test</button>`:''}${isManaged?`<button type="button" class="sm" data-act="start" data-s="${slot}">Start</button><button type="button" class="sm" data-act="stop" data-s="${slot}">Stop</button>`:''}</div></div>
+          <div class="row sb"><div><b>${ctx.esc(title)}</b><div class="sm">${ctx.esc(desc)}</div></div><div class="row gap-sm">${slotBadge(st.state)}${c.mode!=='disabled'&&c.mode!=='same_as_llm'?`<button type="button" class="sm" data-act="test" data-s="${slot}">Test</button>`:''}${isManaged?`<button type="button" class="sm" data-act="start" data-s="${slot}">Start</button><button type="button" class="sm" data-act="stop" data-s="${slot}">Stop</button>`:''}</div></div>
           <div class="cfg-grid">
-            <label class="sm">Mode<select data-f="${slot}.mode">${modes.map(([v,l])=>`<option value="${v}" ${c.mode===v?'selected':''}>${l}</option>`).join('')}</select></label>
+            <label class="sm full">Mode<select data-f="${slot}.mode">${modes.map(([v,l])=>`<option value="${v}" ${c.mode===v?'selected':''}>${l}</option>`).join('')}</select></label>
             ${isExt?`<label class="sm">OpenAI-compatible Base URL<input type="text" data-f="${slot}.endpoint" value="${ctx.esc(c.endpoint||'')}" placeholder="http://127.0.0.1:8080/v1"></label>
               <label class="sm">Model ID (optional)<input type="text" data-f="${slot}.model" value="${ctx.esc(c.model||'')}" placeholder="e.g. qwen3 / gemma4"></label>
               <label class="sm">API Key (optional)<input type="password" data-f="${slot}.api_key" value="${ctx.esc(c.api_key||'')}"></label>`:''}
@@ -232,9 +232,9 @@ window.Course=(()=>{
         ${slotCard('llm','Overall LLM','Verification, chapters, quizzes, and Ask-the-Video Q&A',[['managed','Managed llama-server (auto-start/stop)'],['external','External OpenAI-compatible URL']])}
         ${slotCard('vision','Vision Model (VLM)','Reads slides, code, diagrams, and whiteboards from keyframes',[['same_as_llm','Same multimodal server as Overall LLM'],['managed','Separate managed llama-server'],['external','External OpenAI-compatible Vision URL'],['disabled','Disabled (audio + transcript only)']])}
         <section class="cfg-card">
-          <div><b>Audio Transcription (ASR)</b> <span class="sm">Converts lecture speech to timestamped transcripts</span></div>
+          <div><b>Audio Transcription (ASR)</b><div class="sm">Converts lecture speech to timestamped transcripts</div></div>
           <div class="cfg-grid">
-            <label class="sm">Strategy<select data-f="asr.mode">
+            <label class="sm full">Strategy<select data-f="asr.mode">
               <option value="smart_hybrid" ${asr.mode==='smart_hybrid'?'selected':''}>Smart Hybrid (manual YT captions else faster-whisper)</option>
               <option value="faster_whisper" ${asr.mode==='faster_whisper'?'selected':''}>Always local faster-whisper</option>
               <option value="openai_audio" ${asr.mode==='openai_audio'?'selected':''}>External OpenAI /v1/audio/transcriptions</option>
@@ -1268,6 +1268,7 @@ window.Course=(()=>{
     bindHub,
     openWizard,
     openSettings,
+    closeModal,
     route(seg,q){
       const rid=seg[1];
       if(seg[2]==='v'&&seg[3]){

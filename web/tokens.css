@@ -169,10 +169,10 @@
   --ds-accent: #1b5fb8;
   --ds-accent-ink: #ffffff;
   --ds-selected-bg: #dce8f8;
-  --ds-status-good: #0a7a1c;
+  --ds-status-good: #096e18;
   --ds-status-bad: #c12e30;
   --ds-status-warn: #8a5a00;
-  --ds-status-todo: #c9541a;
+  --ds-status-todo: #b0410b;
 }
 
 /* Dark theme: progressively lighter elevation surfaces + Atlassian dark shadows */
@@ -194,11 +194,11 @@
     --ds-text-subtle: #9dabbb;
     --ds-border-color: #353e4b;
     --ds-border-subtle: #29313c;
-    --ds-accent: #4d9af0;
+    --ds-accent: #5aa3f8;
     --ds-accent-ink: #0c1218;
-    --ds-selected-bg: #24384f;
+    --ds-selected-bg: #1b2e44;
     --ds-status-good: #4cc35e;
-    --ds-status-bad: #f2777a;
+    --ds-status-bad: #f58487;
     --ds-status-warn: #e0b04a;
     --ds-status-todo: #f08a4e;
   }
@@ -221,11 +221,11 @@
   --ds-text-subtle: #9dabbb;
   --ds-border-color: #353e4b;
   --ds-border-subtle: #29313c;
-  --ds-accent: #4d9af0;
+  --ds-accent: #5aa3f8;
   --ds-accent-ink: #0c1218;
-  --ds-selected-bg: #24384f;
+  --ds-selected-bg: #1b2e44;
   --ds-status-good: #4cc35e;
-  --ds-status-bad: #f2777a;
+  --ds-status-bad: #f58487;
   --ds-status-warn: #e0b04a;
   --ds-status-todo: #f08a4e;
 }
