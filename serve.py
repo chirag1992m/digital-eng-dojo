@@ -21,6 +21,7 @@ from engine.runner import Runner
 from engine.video_course.ingest import IngestionManager
 from engine.video_course.llama_manager import LlamaServerManager, scan_local_ggufs
 from engine.video_course.providers import LocalModelClient, check_prerequisites
+from engine.video_course.qa import stream_answer
 from engine.video_course.store import CustomRouteStore
 from engine.video_course.verify import discover_playlist, verify_course_playlist
 
@@ -449,6 +450,29 @@ class H(http.server.BaseHTTPRequestHandler):
                     INGEST.enqueue_route(rid, only_pending=not bool(b.get("force")))
                 return self.send(200, {"queue": INGEST.queue_state(rid)})
 
+            if len(parts) == 4 and parts[3] == "ask":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                try:
+                    for ev in stream_answer(
+                        CUSTOM_STORE,
+                        MODEL_CLIENT,
+                        rid,
+                        b.get("question", ""),
+                        video_id=b.get("video_id"),
+                        current_s=b.get("current_s", 0.0),
+                        scope=b.get("scope", "up_to_now"),
+                    ):
+                        self.wfile.write(f"data: {json.dumps(ev)}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+
             if len(parts) == 4 and parts[3] == "reset-progress":
                 prog = CUSTOM_STORE.reset_course_progress(rid)
                 return self.send(200, {"progress": prog, "summary": CUSTOM_STORE.route_summary(rid)})
@@ -486,6 +510,9 @@ class H(http.server.BaseHTTPRequestHandler):
                             rid, vid, b.get("t_s", 0), b.get("text", ""), pinned_from_chat=bool(b.get("pinned_from_chat"))
                         )
                     return self.send(200, {"bookmarks": bms})
+
+                if action == "chat-clear":
+                    return self.send(200, {"chat": CUSTOM_STORE.clear_chat(rid, vid)})
 
             return self.send(404, {"error": "not found"})
 
