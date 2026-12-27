@@ -1,0 +1,145 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "project": "Digital Eng Dojo",
+    "primarySystem": {
+      "name": "Atlassian Design System",
+      "url": "https://atlassian.design/"
+    },
+    "secondarySystem": {
+      "name": "IBM Carbon Design System",
+      "url": "https://carbondesignsystem.com/"
+    },
+    "baseUnitPx": 8,
+    "rootFontSizePx": 16
+  },
+  "spacing": {
+    "0": { "css": "--ds-space-0", "value": "0rem", "px": 0, "source": "Atlassian space.0", "url": "https://atlassian.design/foundations/spacing/" },
+    "025": { "css": "--ds-space-025", "value": "0.125rem", "px": 2, "source": "Atlassian space.025", "url": "https://atlassian.design/foundations/spacing/" },
+    "050": { "css": "--ds-space-050", "value": "0.25rem", "px": 4, "source": "Atlassian space.050", "url": "https://atlassian.design/foundations/spacing/" },
+    "075": { "css": "--ds-space-075", "value": "0.375rem", "px": 6, "source": "Atlassian space.075", "url": "https://atlassian.design/foundations/spacing/" },
+    "100": { "css": "--ds-space-100", "value": "0.5rem", "px": 8, "source": "Atlassian space.100", "url": "https://atlassian.design/foundations/spacing/" },
+    "150": { "css": "--ds-space-150", "value": "0.75rem", "px": 12, "source": "Atlassian space.150", "url": "https://atlassian.design/foundations/spacing/" },
+    "200": { "css": "--ds-space-200", "value": "1rem", "px": 16, "source": "Atlassian space.200", "url": "https://atlassian.design/foundations/spacing/" },
+    "250": { "css": "--ds-space-250", "value": "1.25rem", "px": 20, "source": "Atlassian space.250", "url": "https://atlassian.design/foundations/spacing/" },
+    "300": { "css": "--ds-space-300", "value": "1.5rem", "px": 24, "source": "Atlassian space.300", "url": "https://atlassian.design/foundations/spacing/" },
+    "400": { "css": "--ds-space-400", "value": "2rem", "px": 32, "source": "Atlassian space.400", "url": "https://atlassian.design/foundations/spacing/" },
+    "500": { "css": "--ds-space-500", "value": "2.5rem", "px": 40, "source": "Atlassian space.500", "url": "https://atlassian.design/foundations/spacing/" },
+    "600": { "css": "--ds-space-600", "value": "3rem", "px": 48, "source": "Atlassian space.600", "url": "https://atlassian.design/foundations/spacing/" },
+    "800": { "css": "--ds-space-800", "value": "4rem", "px": 64, "source": "Atlassian space.800", "url": "https://atlassian.design/foundations/spacing/" },
+    "1000": { "css": "--ds-space-1000", "value": "5rem", "px": 80, "source": "Atlassian space.1000", "url": "https://atlassian.design/foundations/spacing/" }
+  },
+  "spacingNegative": {
+    "025": { "css": "--ds-space-neg-025", "value": "-0.125rem", "px": -2, "source": "Atlassian space.negative.025", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "050": { "css": "--ds-space-neg-050", "value": "-0.25rem", "px": -4, "source": "Atlassian space.negative.050", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "075": { "css": "--ds-space-neg-075", "value": "-0.375rem", "px": -6, "source": "Atlassian space.negative.075", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "100": { "css": "--ds-space-neg-100", "value": "-0.5rem", "px": -8, "source": "Atlassian space.negative.100", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "150": { "css": "--ds-space-neg-150", "value": "-0.75rem", "px": -12, "source": "Atlassian space.negative.150", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "200": { "css": "--ds-space-neg-200", "value": "-1rem", "px": -16, "source": "Atlassian space.negative.200", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "250": { "css": "--ds-space-neg-250", "value": "-1.25rem", "px": -20, "source": "Atlassian space.negative.250", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "300": { "css": "--ds-space-neg-300", "value": "-1.5rem", "px": -24, "source": "Atlassian space.negative.300", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "400": { "css": "--ds-space-neg-400", "value": "-2rem", "px": -32, "source": "Atlassian space.negative.400", "url": "https://atlassian.design/components/tokens/all-tokens" }
+  },
+  "sizing": {
+    "100": { "css": "--ds-size-100", "value": "0.5rem", "px": 8, "source": "Carbon 2x Grid 1x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "200": { "css": "--ds-size-200", "value": "1rem", "px": 16, "source": "Carbon 2x Grid 2x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "300": { "css": "--ds-size-300", "value": "1.5rem", "px": 24, "source": "Carbon 2x Grid 3x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "400": { "css": "--ds-size-400", "value": "2rem", "px": 32, "source": "Carbon 2x Grid 4x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "500": { "css": "--ds-size-500", "value": "2.5rem", "px": 40, "source": "Atlassian space.500", "url": "https://atlassian.design/foundations/spacing/" },
+    "600": { "css": "--ds-size-600", "value": "3rem", "px": 48, "source": "Carbon 2x Grid 6x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "800": { "css": "--ds-size-800", "value": "4rem", "px": 64, "source": "Carbon 2x Grid 8x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "1000": { "css": "--ds-size-1000", "value": "5rem", "px": 80, "source": "Carbon 2x Grid 10x mini-unit", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" }
+  },
+  "breakpoints": {
+    "xxs": { "css": "--ds-bp-xxs", "value": "320px", "minPx": 320, "maxPx": 479, "columns": 2, "gutterPx": 12, "marginPx": 16, "source": "Atlassian Grid xxs", "url": "https://atlassian.design/foundations/grid/" },
+    "xs": { "css": "--ds-bp-xs", "value": "480px", "minPx": 480, "maxPx": 767, "columns": 6, "gutterPx": 12, "marginPx": 16, "source": "Atlassian Grid xs", "url": "https://atlassian.design/foundations/grid/" },
+    "s": { "css": "--ds-bp-s", "value": "768px", "minPx": 768, "maxPx": 1023, "columns": 6, "gutterPx": 12, "marginPx": 16, "source": "Atlassian Grid s", "url": "https://atlassian.design/foundations/grid/" },
+    "m": { "css": "--ds-bp-m", "value": "1024px", "minPx": 1024, "maxPx": 1439, "columns": 12, "gutterPx": 16, "marginPx": 32, "source": "Atlassian Grid m", "url": "https://atlassian.design/foundations/grid/" },
+    "l": { "css": "--ds-bp-l", "value": "1440px", "minPx": 1440, "maxPx": 1767, "columns": 12, "gutterPx": 16, "marginPx": 32, "source": "Atlassian Grid l", "url": "https://atlassian.design/foundations/grid/" },
+    "xl": { "css": "--ds-bp-xl", "value": "1768px", "minPx": 1768, "maxPx": null, "columns": 12, "gutterPx": 16, "marginPx": 32, "source": "Atlassian Grid xl", "url": "https://atlassian.design/foundations/grid/" }
+  },
+  "containers": {
+    "wide": { "css": "--ds-container-wide", "value": "81rem", "px": 1296, "source": "Atlassian Grid fixed-wide", "url": "https://atlassian.design/foundations/grid/" },
+    "narrow": { "css": "--ds-container-narrow", "value": "54rem", "px": 864, "source": "Atlassian Grid fixed-narrow", "url": "https://atlassian.design/foundations/grid/" },
+    "paneMin": { "css": "--ds-pane-min", "value": "20rem", "px": 320, "source": "Atlassian Grid xxs / Carbon sm", "url": "https://atlassian.design/foundations/grid/" },
+    "measureMin": { "css": "--ds-measure-min", "value": "60ch", "source": "Atlassian Applying Typography line length", "url": "https://atlassian.design/foundations/typography/applying-typography/" },
+    "measureMax": { "css": "--ds-measure-max", "value": "80ch", "source": "Atlassian Applying Typography line length", "url": "https://atlassian.design/foundations/typography/applying-typography/" }
+  },
+  "aspectRatios": {
+    "1:1": { "css": "--ds-ratio-1-1", "value": "1 / 1", "source": "Carbon 2x Grid aspect ratio", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "2:1": { "css": "--ds-ratio-2-1", "value": "2 / 1", "source": "Carbon 2x Grid aspect ratio", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "2:3": { "css": "--ds-ratio-2-3", "value": "2 / 3", "source": "Carbon 2x Grid aspect ratio", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "3:2": { "css": "--ds-ratio-3-2", "value": "3 / 2", "source": "Carbon 2x Grid aspect ratio", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "4:3": { "css": "--ds-ratio-4-3", "value": "4 / 3", "source": "Carbon 2x Grid aspect ratio", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" },
+    "16:9": { "css": "--ds-ratio-16-9", "value": "16 / 9", "source": "Carbon 2x Grid aspect ratio", "url": "https://carbondesignsystem.com/elements/2x-grid/overview/" }
+  },
+  "radius": {
+    "none": { "css": "--ds-radius-none", "value": "0px", "px": 0, "source": "Atlassian full-bleed / edge-docked reset", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "xs": { "css": "--ds-radius-xs", "value": "2px", "px": 2, "source": "Atlassian radius.xsmall", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "sm": { "css": "--ds-radius-sm", "value": "4px", "px": 4, "source": "Atlassian radius.small", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "md": { "css": "--ds-radius-md", "value": "6px", "px": 6, "source": "Atlassian radius.medium", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "lg": { "css": "--ds-radius-lg", "value": "8px", "px": 8, "source": "Atlassian radius.large", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "xl": { "css": "--ds-radius-xl", "value": "12px", "px": 12, "source": "Atlassian radius.xlarge", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "2xl": { "css": "--ds-radius-2xl", "value": "16px", "px": 16, "source": "Atlassian radius.xxlarge", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "full": { "css": "--ds-radius-full", "value": "9999px", "px": 9999, "source": "Atlassian radius.full", "url": "https://atlassian.design/components/tokens/all-tokens" }
+  },
+  "borderWidth": {
+    "default": { "css": "--ds-border-default", "value": "1px", "px": 1, "source": "Atlassian border.width", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "selected": { "css": "--ds-border-selected", "value": "2px", "px": 2, "source": "Atlassian border.width.selected", "url": "https://atlassian.design/components/tokens/all-tokens" },
+    "focused": { "css": "--ds-border-focused", "value": "2px", "px": 2, "source": "Atlassian border.width.focused", "url": "https://atlassian.design/components/tokens/all-tokens" }
+  },
+  "typography": {
+    "weights": {
+      "regular": { "css": "--ds-fw-regular", "value": "400", "source": "Atlassian font.weight.regular", "url": "https://atlassian.design/foundations/typography/applying-typography/" },
+      "medium": { "css": "--ds-fw-medium", "value": "500", "source": "Atlassian font.weight.medium", "url": "https://atlassian.design/foundations/typography/applying-typography/" },
+      "semibold": { "css": "--ds-fw-semibold", "value": "600", "source": "Atlassian font.weight.semibold", "url": "https://atlassian.design/foundations/typography/applying-typography/" },
+      "bold": { "css": "--ds-fw-bold", "value": "700", "source": "Atlassian font.weight.bold", "url": "https://atlassian.design/foundations/typography/applying-typography/" }
+    },
+    "scale": {
+      "heading-2xl": { "sizeCss": "--ds-text-heading-2xl", "lhCss": "--ds-lh-heading-2xl", "fontCss": "--ds-font-heading-2xl", "size": "2rem", "sizePx": 32, "lineHeight": "2.25rem", "lineHeightPx": 36, "weight": 700, "family": "sans", "source": "Atlassian font.heading.xxlarge", "url": "https://atlassian.design/foundations/typography/" },
+      "heading-xl": { "sizeCss": "--ds-text-heading-xl", "lhCss": "--ds-lh-heading-xl", "fontCss": "--ds-font-heading-xl", "size": "1.75rem", "sizePx": 28, "lineHeight": "2rem", "lineHeightPx": 32, "weight": 700, "family": "sans", "source": "Atlassian font.heading.xlarge", "url": "https://atlassian.design/foundations/typography/" },
+      "heading-lg": { "sizeCss": "--ds-text-heading-lg", "lhCss": "--ds-lh-heading-lg", "fontCss": "--ds-font-heading-lg", "size": "1.5rem", "sizePx": 24, "lineHeight": "1.75rem", "lineHeightPx": 28, "weight": 700, "family": "sans", "source": "Atlassian font.heading.large", "url": "https://atlassian.design/foundations/typography/" },
+      "heading-md": { "sizeCss": "--ds-text-heading-md", "lhCss": "--ds-lh-heading-md", "fontCss": "--ds-font-heading-md", "size": "1.25rem", "sizePx": 20, "lineHeight": "1.5rem", "lineHeightPx": 24, "weight": 700, "family": "sans", "source": "Atlassian font.heading.medium", "url": "https://atlassian.design/foundations/typography/" },
+      "heading-sm": { "sizeCss": "--ds-text-heading-sm", "lhCss": "--ds-lh-heading-sm", "fontCss": "--ds-font-heading-sm", "size": "1rem", "sizePx": 16, "lineHeight": "1.25rem", "lineHeightPx": 20, "weight": 700, "family": "sans", "source": "Atlassian font.heading.small", "url": "https://atlassian.design/foundations/typography/" },
+      "heading-xs": { "sizeCss": "--ds-text-heading-xs", "lhCss": "--ds-lh-heading-xs", "fontCss": "--ds-font-heading-xs", "size": "0.875rem", "sizePx": 14, "lineHeight": "1.25rem", "lineHeightPx": 20, "weight": 700, "family": "sans", "source": "Atlassian font.heading.xsmall", "url": "https://atlassian.design/foundations/typography/" },
+      "heading-2xs": { "sizeCss": "--ds-text-heading-2xs", "lhCss": "--ds-lh-heading-2xs", "fontCss": "--ds-font-heading-2xs", "size": "0.75rem", "sizePx": 12, "lineHeight": "1rem", "lineHeightPx": 16, "weight": 700, "family": "sans", "source": "Atlassian font.heading.xxsmall", "url": "https://atlassian.design/foundations/typography/" },
+      "body-lg": { "sizeCss": "--ds-text-body-lg", "lhCss": "--ds-lh-body-lg", "fontCss": "--ds-font-body-lg", "size": "1rem", "sizePx": 16, "lineHeight": "1.5rem", "lineHeightPx": 24, "weight": 400, "family": "sans", "source": "Atlassian font.body.large", "url": "https://atlassian.design/foundations/typography/" },
+      "body": { "sizeCss": "--ds-text-body", "lhCss": "--ds-lh-body", "fontCss": "--ds-font-body", "size": "0.875rem", "sizePx": 14, "lineHeight": "1.25rem", "lineHeightPx": 20, "weight": 400, "family": "sans", "source": "Atlassian font.body", "url": "https://atlassian.design/foundations/typography/" },
+      "body-sm": { "sizeCss": "--ds-text-body-sm", "lhCss": "--ds-lh-body-sm", "fontCss": "--ds-font-body-sm", "size": "0.75rem", "sizePx": 12, "lineHeight": "1rem", "lineHeightPx": 16, "weight": 400, "family": "sans", "source": "Atlassian font.body.small", "url": "https://atlassian.design/foundations/typography/" },
+      "metric-lg": { "sizeCss": "--ds-text-metric-lg", "lhCss": "--ds-lh-metric-lg", "fontCss": "--ds-font-metric-lg", "size": "1.75rem", "sizePx": 28, "lineHeight": "2rem", "lineHeightPx": 32, "weight": 700, "family": "sans", "source": "Atlassian font.metric.large", "url": "https://atlassian.design/foundations/typography/" },
+      "metric-md": { "sizeCss": "--ds-text-metric-md", "lhCss": "--ds-lh-metric-md", "fontCss": "--ds-font-metric-md", "size": "1.5rem", "sizePx": 24, "lineHeight": "1.75rem", "lineHeightPx": 28, "weight": 700, "family": "sans", "source": "Atlassian font.metric.medium", "url": "https://atlassian.design/foundations/typography/" },
+      "metric-sm": { "sizeCss": "--ds-text-metric-sm", "lhCss": "--ds-lh-metric-sm", "fontCss": "--ds-font-metric-sm", "size": "1rem", "sizePx": 16, "lineHeight": "1.25rem", "lineHeightPx": 20, "weight": 700, "family": "sans", "source": "Atlassian font.metric.small", "url": "https://atlassian.design/foundations/typography/" },
+      "code-sm": { "sizeCss": "--ds-text-code-sm", "lhCss": "--ds-lh-code-sm", "fontCss": "--ds-font-code-sm", "size": "0.75rem", "sizePx": 12, "lineHeight": "1.25rem", "lineHeightPx": 20, "weight": 400, "family": "mono", "source": "Atlassian font.code", "url": "https://atlassian.design/foundations/typography/" },
+      "code-lg": { "sizeCss": "--ds-text-code-lg", "lhCss": "--ds-lh-code-lg", "fontCss": "--ds-font-code-lg", "size": "0.875rem", "sizePx": 14, "lineHeight": "1.25rem", "lineHeightPx": 20, "weight": 400, "family": "mono", "source": "Carbon $code-02", "url": "https://carbondesignsystem.com/elements/typography/type-sets/" }
+    },
+    "inlineCode": {
+      "css": "--ds-text-code-inline",
+      "value": "0.875em",
+      "source": "Atlassian inline code (12.25px / 14px = 0.875em)",
+      "url": "https://atlassian.design/foundations/typography/"
+    }
+  },
+  "zIndex": {
+    "base": { "css": "--ds-z-base", "value": "100", "source": "Atlassian Elevation Z-index", "url": "https://atlassian.design/foundations/elevation/" },
+    "nav": { "css": "--ds-z-nav", "value": "200", "source": "Atlassian Elevation Z-index (navigation)", "url": "https://atlassian.design/foundations/elevation/" },
+    "dialog": { "css": "--ds-z-dialog", "value": "300", "source": "Atlassian Elevation Z-index (inline dialog)", "url": "https://atlassian.design/foundations/elevation/" },
+    "popup": { "css": "--ds-z-popup", "value": "400", "source": "Atlassian Elevation Z-index (popup)", "url": "https://atlassian.design/foundations/elevation/" },
+    "blanket": { "css": "--ds-z-blanket", "value": "500", "source": "Atlassian Elevation Z-index (blanket)", "url": "https://atlassian.design/foundations/elevation/" },
+    "modal": { "css": "--ds-z-modal", "value": "510", "source": "Atlassian Elevation Z-index (modal)", "url": "https://atlassian.design/foundations/elevation/" },
+    "flag": { "css": "--ds-z-flag", "value": "600", "source": "Atlassian Elevation Z-index (flag/toast)", "url": "https://atlassian.design/foundations/elevation/" },
+    "spotlight": { "css": "--ds-z-spotlight", "value": "700", "source": "Atlassian Elevation Z-index (spotlight)", "url": "https://atlassian.design/foundations/elevation/" },
+    "tooltip": { "css": "--ds-z-tooltip", "value": "800", "source": "Atlassian Elevation Z-index (tooltip)", "url": "https://atlassian.design/foundations/elevation/" }
+  },
+  "elevation": {
+    "light": {
+      "shadowRaised": { "css": "--ds-shadow-raised", "value": "0px 1px 1px rgba(30, 31, 33, 0.25), 0px 0px 1px rgba(30, 31, 33, 0.31)", "source": "Atlassian elevation.shadow.raised", "url": "https://atlassian.design/components/tokens/all-tokens" },
+      "shadowOverlay": { "css": "--ds-shadow-overlay", "value": "0px 8px 12px rgba(30, 31, 33, 0.15), 0px 0px 1px rgba(30, 31, 33, 0.31)", "source": "Atlassian elevation.shadow.overlay", "url": "https://atlassian.design/components/tokens/all-tokens" },
+      "shadowOverflow": { "css": "--ds-shadow-overflow", "value": "0px 0px 8px rgba(30, 31, 33, 0.16), 0px 0px 1px rgba(30, 31, 33, 0.12)", "source": "Atlassian elevation.shadow.overflow", "url": "https://atlassian.design/components/tokens/all-tokens" }
+    },
+    "dark": {
+      "shadowRaised": { "css": "--ds-shadow-raised", "value": "0px 0px 0px rgba(0, 0, 0, 0), 0px 1px 1px rgba(1, 4, 4, 0.5), 0px 0px 1px rgba(1, 4, 4, 0.5)", "source": "Atlassian elevation.shadow.raised (dark)", "url": "https://atlassian.design/components/tokens/all-tokens" },
+      "shadowOverlay": { "css": "--ds-shadow-overlay", "value": "0px 0px 0px rgba(189, 189, 189, 0.12), 0px 8px 12px rgba(1, 4, 4, 0.36), 0px 0px 1px rgba(1, 4, 4, 0.5)", "source": "Atlassian elevation.shadow.overlay (dark)", "url": "https://atlassian.design/components/tokens/all-tokens" },
+      "shadowOverflow": { "css": "--ds-shadow-overflow", "value": "0px 0px 12px rgba(1, 4, 4, 0.56), 0px 0px 1px rgba(1, 4, 4, 0.5)", "source": "Atlassian elevation.shadow.overflow (dark)", "url": "https://atlassian.design/components/tokens/all-tokens" }
+    }
+  }
+}

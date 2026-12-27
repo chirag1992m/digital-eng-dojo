@@ -1,0 +1,248 @@
+/* Digital Eng Dojo Design Tokens
+ * Primary:   Atlassian Design System (https://atlassian.design/)
+ * Secondary: IBM Carbon Design System (https://carbondesignsystem.com/)
+ * Mirror:    ../design-tokens.json (validated by tools/check_design_tokens.py)
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ---- Spacing scale (Atlassian 8px base unit: space.0 .. space.1000) ---- */
+  --ds-space-0: 0rem;         /* 0px */
+  --ds-space-025: 0.125rem;   /* 2px */
+  --ds-space-050: 0.25rem;    /* 4px */
+  --ds-space-075: 0.375rem;   /* 6px */
+  --ds-space-100: 0.5rem;     /* 8px */
+  --ds-space-150: 0.75rem;    /* 12px */
+  --ds-space-200: 1rem;       /* 16px */
+  --ds-space-250: 1.25rem;    /* 20px */
+  --ds-space-300: 1.5rem;     /* 24px */
+  --ds-space-400: 2rem;       /* 32px */
+  --ds-space-500: 2.5rem;     /* 40px */
+  --ds-space-600: 3rem;       /* 48px */
+  --ds-space-800: 4rem;       /* 64px */
+  --ds-space-1000: 5rem;      /* 80px */
+
+  /* Negative spacing scale (Atlassian space.negative.025 .. 400) */
+  --ds-space-neg-025: -0.125rem; /* -2px */
+  --ds-space-neg-050: -0.25rem;  /* -4px */
+  --ds-space-neg-075: -0.375rem; /* -6px */
+  --ds-space-neg-100: -0.5rem;   /* -8px */
+  --ds-space-neg-150: -0.75rem;  /* -12px */
+  --ds-space-neg-200: -1rem;     /* -16px */
+  --ds-space-neg-250: -1.25rem;  /* -20px */
+  --ds-space-neg-300: -1.5rem;   /* -24px */
+  --ds-space-neg-400: -2rem;     /* -32px */
+
+  /* ---- Fixed component sizing scale (Carbon 2x Grid mini-unit multiples + Atlassian space.500) ---- */
+  --ds-size-100: 0.5rem;   /* 8px */
+  --ds-size-200: 1rem;     /* 16px */
+  --ds-size-300: 1.5rem;   /* 24px */
+  --ds-size-400: 2rem;     /* 32px */
+  --ds-size-500: 2.5rem;   /* 40px */
+  --ds-size-600: 3rem;     /* 48px */
+  --ds-size-800: 4rem;     /* 64px */
+  --ds-size-1000: 5rem;    /* 80px */
+
+  /* ---- Breakpoints & Grid (Atlassian Grid) ---- */
+  --ds-bp-xxs: 320px;
+  --ds-bp-xs: 480px;
+  --ds-bp-s: 768px;
+  --ds-bp-m: 1024px;
+  --ds-bp-l: 1440px;
+  --ds-bp-xl: 1768px;
+
+  --ds-grid-columns: 12;
+  --ds-grid-gutter: var(--ds-space-200);
+  --ds-grid-margin: var(--ds-space-400);
+
+  --ds-container-wide: 81rem;   /* 1296px — Atlassian fixed-wide */
+  --ds-container-narrow: 54rem; /* 864px  — Atlassian fixed-narrow */
+  --ds-pane-min: 20rem;         /* 320px  — Atlassian xxs / Carbon sm */
+  --ds-measure-min: 60ch;       /* Atlassian optimal reading line length min */
+  --ds-measure-max: 80ch;       /* Atlassian optimal reading line length max */
+
+  /* ---- Aspect Ratios (Carbon 2x Grid) ---- */
+  --ds-ratio-1-1: 1 / 1;
+  --ds-ratio-2-1: 2 / 1;
+  --ds-ratio-2-3: 2 / 3;
+  --ds-ratio-3-2: 3 / 2;
+  --ds-ratio-4-3: 4 / 3;
+  --ds-ratio-16-9: 16 / 9;
+
+  /* ---- Border Radius (Atlassian radius.*) ---- */
+  --ds-radius-none: 0px;
+  --ds-radius-xs: 2px;     /* radius.xsmall: badges, checkboxes, shortcuts */
+  --ds-radius-sm: 4px;     /* radius.small: labels, tags, timestamps, tooltips, inline code */
+  --ds-radius-md: 6px;     /* radius.medium: buttons, inputs, textareas, selects, nav items */
+  --ds-radius-lg: 8px;     /* radius.large: cards, panels, floating UI, dropdowns */
+  --ds-radius-xl: 12px;    /* radius.xlarge: modals, large containers, route cards, tables */
+  --ds-radius-2xl: 16px;   /* radius.xxlarge: video player containers */
+  --ds-radius-full: 9999px;/* radius.full: pills, avatars, circular indicators */
+
+  /* ---- Border Width (Atlassian border.width.*) ---- */
+  --ds-border-default: 1px;
+  --ds-border-selected: 2px;
+  --ds-border-focused: 2px;
+
+  /* ---- Typography (Atlassian Typography + Carbon $code-02; CSP-safe system stacks) ---- */
+  --ds-font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", system-ui, sans-serif;
+  --ds-font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", "DejaVu Sans Mono", Menlo, monospace;
+
+  --ds-fw-regular: 400;
+  --ds-fw-medium: 500;
+  --ds-fw-semibold: 600;
+  --ds-fw-bold: 700;
+
+  /* Heading sizes & line heights (Atlassian font.heading.*) */
+  --ds-text-heading-2xl: 2rem;      --ds-lh-heading-2xl: 2.25rem;
+  --ds-text-heading-xl: 1.75rem;    --ds-lh-heading-xl: 2rem;
+  --ds-text-heading-lg: 1.5rem;     --ds-lh-heading-lg: 1.75rem;
+  --ds-text-heading-md: 1.25rem;    --ds-lh-heading-md: 1.5rem;
+  --ds-text-heading-sm: 1rem;       --ds-lh-heading-sm: 1.25rem;
+  --ds-text-heading-xs: 0.875rem;   --ds-lh-heading-xs: 1.25rem;
+  --ds-text-heading-2xs: 0.75rem;   --ds-lh-heading-2xs: 1rem;
+
+  /* Body sizes & line heights (Atlassian font.body.*) */
+  --ds-text-body-lg: 1rem;          --ds-lh-body-lg: 1.5rem;
+  --ds-text-body: 0.875rem;         --ds-lh-body: 1.25rem;
+  --ds-text-body-sm: 0.75rem;       --ds-lh-body-sm: 1rem;
+
+  /* Metric sizes & line heights (Atlassian font.metric.*) */
+  --ds-text-metric-lg: 1.75rem;     --ds-lh-metric-lg: 2rem;
+  --ds-text-metric-md: 1.5rem;      --ds-lh-metric-md: 1.75rem;
+  --ds-text-metric-sm: 1rem;        --ds-lh-metric-sm: 1.25rem;
+
+  /* Code sizes & line heights (Atlassian font.code + Carbon $code-02) */
+  --ds-text-code-sm: 0.75rem;       --ds-lh-code-sm: 1.25rem;
+  --ds-text-code-lg: 0.875rem;      --ds-lh-code-lg: 1.25rem;
+  --ds-text-code-inline: 0.875em;
+
+  /* Composite font shorthands */
+  --ds-font-heading-2xl: var(--ds-fw-bold) var(--ds-text-heading-2xl)/var(--ds-lh-heading-2xl) var(--ds-font-sans);
+  --ds-font-heading-xl: var(--ds-fw-bold) var(--ds-text-heading-xl)/var(--ds-lh-heading-xl) var(--ds-font-sans);
+  --ds-font-heading-lg: var(--ds-fw-bold) var(--ds-text-heading-lg)/var(--ds-lh-heading-lg) var(--ds-font-sans);
+  --ds-font-heading-md: var(--ds-fw-bold) var(--ds-text-heading-md)/var(--ds-lh-heading-md) var(--ds-font-sans);
+  --ds-font-heading-sm: var(--ds-fw-bold) var(--ds-text-heading-sm)/var(--ds-lh-heading-sm) var(--ds-font-sans);
+  --ds-font-heading-xs: var(--ds-fw-bold) var(--ds-text-heading-xs)/var(--ds-lh-heading-xs) var(--ds-font-sans);
+  --ds-font-heading-2xs: var(--ds-fw-bold) var(--ds-text-heading-2xs)/var(--ds-lh-heading-2xs) var(--ds-font-sans);
+
+  --ds-font-body-lg: var(--ds-fw-regular) var(--ds-text-body-lg)/var(--ds-lh-body-lg) var(--ds-font-sans);
+  --ds-font-body: var(--ds-fw-regular) var(--ds-text-body)/var(--ds-lh-body) var(--ds-font-sans);
+  --ds-font-body-sm: var(--ds-fw-regular) var(--ds-text-body-sm)/var(--ds-lh-body-sm) var(--ds-font-sans);
+
+  --ds-font-metric-lg: var(--ds-fw-bold) var(--ds-text-metric-lg)/var(--ds-lh-metric-lg) var(--ds-font-sans);
+  --ds-font-metric-md: var(--ds-fw-bold) var(--ds-text-metric-md)/var(--ds-lh-metric-md) var(--ds-font-sans);
+  --ds-font-metric-sm: var(--ds-fw-bold) var(--ds-text-metric-sm)/var(--ds-lh-metric-sm) var(--ds-font-sans);
+
+  --ds-font-code-sm: var(--ds-fw-regular) var(--ds-text-code-sm)/var(--ds-lh-code-sm) var(--ds-font-mono);
+  --ds-font-code-lg: var(--ds-fw-regular) var(--ds-text-code-lg)/var(--ds-lh-code-lg) var(--ds-font-mono);
+
+  /* ---- Z-Index Scale (Atlassian Elevation) ---- */
+  --ds-z-base: 100;
+  --ds-z-nav: 200;
+  --ds-z-dialog: 300;
+  --ds-z-popup: 400;
+  --ds-z-blanket: 500;
+  --ds-z-modal: 510;
+  --ds-z-flag: 600;
+  --ds-z-spotlight: 700;
+  --ds-z-tooltip: 800;
+
+  /* ---- Elevation Shadows (Atlassian elevation.shadow.* — Light) ---- */
+  --ds-shadow-raised: 0px 1px 1px rgba(30, 31, 33, 0.25), 0px 0px 1px rgba(30, 31, 33, 0.31);
+  --ds-shadow-overlay: 0px 8px 12px rgba(30, 31, 33, 0.15), 0px 0px 1px rgba(30, 31, 33, 0.31);
+  --ds-shadow-overflow: 0px 0px 8px rgba(30, 31, 33, 0.16), 0px 0px 1px rgba(30, 31, 33, 0.12);
+
+  /* ---- Elevation Surfaces & Semantic Colors (Light Theme) ---- */
+  --ds-surface-sunken: #eef1f4;
+  --ds-surface: #ffffff;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-overlay: #ffffff;
+  --ds-surface-subtle: #f5f7f9;
+  --ds-blanket: rgba(10, 14, 20, 0.58);
+
+  --ds-text: #17202b;
+  --ds-text-subtle: #566273;
+  --ds-border-color: #d3dae2;
+  --ds-border-subtle: #e6eaef;
+  --ds-accent: #1b5fb8;
+  --ds-accent-ink: #ffffff;
+  --ds-selected-bg: #dce8f8;
+  --ds-status-good: #0a7a1c;
+  --ds-status-bad: #c12e30;
+  --ds-status-warn: #8a5a00;
+  --ds-status-todo: #c9541a;
+}
+
+/* Dark theme: progressively lighter elevation surfaces + Atlassian dark shadows */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    color-scheme: dark;
+    --ds-shadow-raised: 0px 0px 0px rgba(0, 0, 0, 0), 0px 1px 1px rgba(1, 4, 4, 0.5), 0px 0px 1px rgba(1, 4, 4, 0.5);
+    --ds-shadow-overlay: 0px 0px 0px rgba(189, 189, 189, 0.12), 0px 8px 12px rgba(1, 4, 4, 0.36), 0px 0px 1px rgba(1, 4, 4, 0.5);
+    --ds-shadow-overflow: 0px 0px 12px rgba(1, 4, 4, 0.56), 0px 0px 1px rgba(1, 4, 4, 0.5);
+
+    --ds-surface-sunken: #12161c;
+    --ds-surface: #1a1f27;
+    --ds-surface-raised: #212732;
+    --ds-surface-overlay: #272f3d;
+    --ds-surface-subtle: #212732;
+    --ds-blanket: rgba(1, 4, 4, 0.72);
+
+    --ds-text: #e8ecf1;
+    --ds-text-subtle: #9dabbb;
+    --ds-border-color: #353e4b;
+    --ds-border-subtle: #29313c;
+    --ds-accent: #4d9af0;
+    --ds-accent-ink: #0c1218;
+    --ds-selected-bg: #24384f;
+    --ds-status-good: #4cc35e;
+    --ds-status-bad: #f2777a;
+    --ds-status-warn: #e0b04a;
+    --ds-status-todo: #f08a4e;
+  }
+}
+
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --ds-shadow-raised: 0px 0px 0px rgba(0, 0, 0, 0), 0px 1px 1px rgba(1, 4, 4, 0.5), 0px 0px 1px rgba(1, 4, 4, 0.5);
+  --ds-shadow-overlay: 0px 0px 0px rgba(189, 189, 189, 0.12), 0px 8px 12px rgba(1, 4, 4, 0.36), 0px 0px 1px rgba(1, 4, 4, 0.5);
+  --ds-shadow-overflow: 0px 0px 12px rgba(1, 4, 4, 0.56), 0px 0px 1px rgba(1, 4, 4, 0.5);
+
+  --ds-surface-sunken: #12161c;
+  --ds-surface: #1a1f27;
+  --ds-surface-raised: #212732;
+  --ds-surface-overlay: #272f3d;
+  --ds-surface-subtle: #212732;
+  --ds-blanket: rgba(1, 4, 4, 0.72);
+
+  --ds-text: #e8ecf1;
+  --ds-text-subtle: #9dabbb;
+  --ds-border-color: #353e4b;
+  --ds-border-subtle: #29313c;
+  --ds-accent: #4d9af0;
+  --ds-accent-ink: #0c1218;
+  --ds-selected-bg: #24384f;
+  --ds-status-good: #4cc35e;
+  --ds-status-bad: #f2777a;
+  --ds-status-warn: #e0b04a;
+  --ds-status-todo: #f08a4e;
+}
+
+/* Responsive grid variables (Atlassian Grid breakpoints) */
+@media (max-width: 1023px) {
+  :root {
+    --ds-grid-columns: 6;
+    --ds-grid-gutter: var(--ds-space-150);
+    --ds-grid-margin: var(--ds-space-200);
+  }
+}
+
+@media (max-width: 479px) {
+  :root {
+    --ds-grid-columns: 2;
+    --ds-grid-gutter: var(--ds-space-150);
+    --ds-grid-margin: var(--ds-space-200);
+  }
+}
