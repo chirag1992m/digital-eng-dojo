@@ -1,11 +1,19 @@
 """What an experiment uses to talk to the browser. Every call prints one JSON line on real stdout.
 Route-agnostic: avoids importing torch unless the active runtime/process uses it.
 """
-import importlib.util, json, os, pathlib, random, sys, time
+import importlib.util, json, os, pathlib, random, sys, time, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORK = pathlib.Path(os.environ.get("DOJO_WORKSPACE") or os.environ.get("ABLATION_WORKSPACE") or (ROOT / "workspace"))
 _out = sys.__stdout__
+
+
+def models_dir():
+    """Where model weights live: DOJO_MODELS_DIR, else `models_dir` in dojo.toml, else <workspace>/cache."""
+    d, conf = os.environ.get("DOJO_MODELS_DIR"), ROOT / "dojo.toml"
+    if not d and conf.exists():
+        d = tomllib.loads(conf.read_text(encoding="utf-8")).get("models_dir")
+    return ROOT / pathlib.Path(d).expanduser() if d else WORK / "cache"
 
 
 def emit(t, **kw):
