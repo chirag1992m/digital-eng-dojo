@@ -1,7 +1,7 @@
 """Curated local model presets and Hugging Face downloader for Digital Eng Dojo video courses.
 
-Models are NEVER committed to git. They are downloaded locally into `models_dir` if set, else the
-Hugging Face cache (or a custom `--dir`) and automatically wired into `workspace/custom_routes/settings.json`.
+Models are NEVER committed to git. They are downloaded locally into the standard Hugging Face
+cache (or a custom `--dir`) and automatically wired into `workspace/custom_routes/settings.json`.
 """
 import pathlib
 import shutil
@@ -9,7 +9,6 @@ import subprocess
 import sys
 
 from engine.harness import probe_device
-from .providers import hf_env, hf_hub_cache
 
 
 MODEL_PRESETS = {
@@ -87,7 +86,7 @@ def download_hf_file(repo_id, filename, local_dir=None):
     """Download a single GGUF file from Hugging Face Hub into the local cache (or `local_dir`)."""
     from huggingface_hub import hf_hub_download
 
-    kwargs = {"repo_id": repo_id, "filename": filename, "cache_dir": str(hf_hub_cache())}
+    kwargs = {"repo_id": repo_id, "filename": filename}
     if local_dir:
         kwargs["local_dir"] = str(pathlib.Path(local_dir).expanduser())
     return str(pathlib.Path(hf_hub_download(**kwargs)).resolve())
@@ -108,7 +107,7 @@ def prewarm_faster_whisper(model_name):
             raise RuntimeError("`uv` not found in PATH to pre-warm faster-whisper.")
         cmd = [uv, "run", "--no-project", "--with", "faster-whisper", "python", "-c", script, model_name]
 
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=hf_env())
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     if r.returncode != 0:
         raise RuntimeError(f"Failed to download faster-whisper `{model_name}`:\n{r.stderr.strip()[-600:]}")
     lines = [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]

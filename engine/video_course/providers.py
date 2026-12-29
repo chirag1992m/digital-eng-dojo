@@ -1,33 +1,15 @@
 """Local OpenAI-compatible LLM/VLM/Embedding client, JSON repair, and tool prerequisite checks."""
 import base64
 import json
-import os
 import pathlib
 import re
 import shutil
 import urllib.error
 import urllib.request
 
-from engine.harness import WORK, models_dir
-
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
-
-
-def hf_hub_cache():
-    """Hugging Face cache for GGUF/Whisper weights: a configured models directory, else HF's own HF_HUB_CACHE/HF_HOME rules."""
-    d = models_dir()
-    if d != WORK / "cache":
-        return d
-    if os.environ.get("HF_HUB_CACHE"):
-        return pathlib.Path(os.environ["HF_HUB_CACHE"]).expanduser()
-    return pathlib.Path(os.environ.get("HF_HOME") or "~/.cache/huggingface").expanduser() / "hub"
-
-
-def hf_env():
-    """Environment for subprocesses that download or load Hugging Face models."""
-    return {**os.environ, "HF_HUB_CACHE": str(hf_hub_cache())}
 
 
 def find_ffmpeg():
