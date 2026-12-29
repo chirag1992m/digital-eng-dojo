@@ -1,6 +1,6 @@
 """Download and auto-configure local models for Digital Eng Dojo's "Make Your Own Route" feature.
 
-Models are downloaded to your local Hugging Face cache (never tracked in git) and wired into
+Models are downloaded to `models_dir` if set, else your Hugging Face cache (never tracked in git) and wired into
 `workspace/custom_routes/settings.json` so managed `llama-server` and `faster-whisper` work
 out of the box with zero manual path setup.
 
