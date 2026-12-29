@@ -78,7 +78,7 @@ Turn any verified YouTube course playlist into a local, interactive course route
     uv run python tools/setup_models.py          # downloads local GGUF + mmproj + Whisper for your GPU & writes settings.json
     uv run serve.py
 
-Use `uv run python tools/setup_models.py --list` to inspect the hardware-tiered presets (`compact` / `balanced` / `pro`) or `--status` to check readiness. Models are never tracked in git: `setup_models.py` downloads GGUF/`mmproj`/Whisper weights into your local Hugging Face cache (`~/.cache/huggingface/hub`, or a custom folder via `--dir <path>`) and writes the resolved paths to `workspace/custom_routes/settings.json`. You can also skip `setup_models.py` and point **Local models** at an existing `Ollama` / `vLLM` / `llama-server` endpoint or an `--hf-repo` (cached by `llama-server` in `~/.cache/llama.cpp` on first use).
+Use `uv run python tools/setup_models.py --list` to inspect the hardware-tiered presets (`compact` / `balanced` / `pro`) or `--status` to check readiness. Models are never tracked in git: `setup_models.py` downloads GGUF/`mmproj`/Whisper weights into your model directory if you set one (see [Model directory](#model-directory)), else your Hugging Face cache (`HF_HUB_CACHE`, by default `~/.cache/huggingface/hub`), or a custom folder via `--dir <path>`, and writes the resolved paths to `workspace/custom_routes/settings.json`. You can also skip `setup_models.py` and point **Local models** at an existing `Ollama` / `vLLM` / `llama-server` endpoint or an `--hf-repo` (cached by `llama-server` in `~/.cache/llama.cpp` on first use).
 
 - **Course Verification Gate**: validates the playlist is a genuine multi-lecture educational course (blocking random videos, Shorts, music playlists, and vlogs, while auto-flagging trailers/promos before downloading anything).
 - **Sequential Local Multimodal Processing (Zero Video Retention)**: downloads one video at a time to `workspace/custom_routes/<route_id>/.tmp/<video_id>/`, transcribes via Smart Hybrid ASR (creator manual captions when available, otherwise isolated local `faster-whisper`), analyzes deduplicated scene-change keyframes with a local Vision-Language Model, synthesizes chapters/concepts/checkpoints/quizzes with a local LLM (managed `llama-server` auto-start/stop or external Ollama/vLLM/OpenAI-compatible server), indexes into local SQLite FTS5, and immediately deletes `.tmp/<video_id>/` (raw video/audio).
@@ -88,6 +88,13 @@ Use `uv run python tools/setup_models.py --list` to inspect the hardware-tiered 
 ### Planned routes
 Future routes will apply the same *watch → build → predict → benchmark → debug* loop to **distributed computing**, **data
 structures & algorithms (DSA)**, **operating systems**, and **system design**.
+
+## Model directory
+
+Model weights are downloaded to `workspace/cache/` by default. To keep them elsewhere, copy `dojo.example.toml` to `dojo.toml`
+(git-ignored) and set `models_dir`, or set the `DOJO_MODELS_DIR` environment variable, which takes priority. Each model is stored
+as `<org>--<name>/`, for example `Qwen--Qwen3-0.6B-Base/`. Datasets and checkpoints trained by the experiments stay in
+`workspace/cache/`.
 
 ## Layout
 
@@ -109,7 +116,7 @@ under `routes/<id>/` without touching the server or frontend:
 - `workspace/`: your files, progress (`progress.json`, `curriculum.json`), saved experiment runs (`runs/`), custom YouTube course metadata & settings (`custom_routes/`), and downloads.
   Delete `<id>.py` or use **Start over** to reset a mission, or use **Reset progress** on a route's Curriculum page to clear
   watched lessons.
-- `tools/setup_models.py`: downloads recommended local GGUF/`mmproj`/Whisper models into `~/.cache/huggingface/hub` (or `--dir`) and writes `workspace/custom_routes/settings.json`.
+- `tools/setup_models.py`: downloads recommended local GGUF/`mmproj`/Whisper models into `models_dir`, else the Hugging Face cache (or `--dir`) and writes `workspace/custom_routes/settings.json`.
 - `tools/check_video_course.py`: automated verification suite for YouTube course routes (verification gate, ingestion cleanup, Q&A, quizzes, sync, export/import, and model presets).
 - `tools/check_lessons.mjs`: for authors. Checks every route's lessons compute and draw for all settings and match highlighted code.
 - `tools/check.py`: for authors. Verifies starters fail, solutions pass, and experiments answer every prediction (supports `--route <id>`).

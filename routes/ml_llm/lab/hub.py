@@ -1,13 +1,13 @@
-"""Real checkpoints, without the transformers library. Files go to workspace/cache."""
+"""Real checkpoints, without the transformers library. Files go to the models directory (see engine.harness.models_dir)."""
 import json, urllib.request
 import torch
-from .harness import WORK
+from .harness import models_dir
 
 DT = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "I64": torch.int64}
 
 
 def fetch(repo, name, lab=None):
-    out = WORK / "cache" / repo.replace("/", "--") / name
+    out = models_dir() / repo.replace("/", "--") / name
     if out.exists():
         return out
     out.parent.mkdir(parents=True, exist_ok=True)
