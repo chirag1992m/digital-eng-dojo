@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-from .providers import find_ffmpeg
+from .providers import find_ffmpeg, hf_env
 
 
 _VTT_TIME_RE = re.compile(
@@ -175,7 +175,7 @@ def run_faster_whisper_subprocess(wav_path, asr_cfg, emit_cb=None):
             str(wav_path), model_name, device, compute_type, lang,
         ]
 
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=hf_env())
     if r.returncode != 0:
         raise RuntimeError(f"faster-whisper failed (code {r.returncode}): {r.stderr.strip()[-1200:]}")
     lines = [ln for ln in r.stdout.strip().splitlines() if ln.strip()]

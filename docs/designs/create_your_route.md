@@ -125,7 +125,7 @@ Enforced server-side on both `/preview` and route creation (`/api/custom-routes`
   - Idle auto-stop daemon terminates unused managed servers after `idle_timeout_s` (default 600s).
   - Releases managed GPU `llama-server` before local GPU `faster-whisper` runs and before Dojo PyTorch Game experiments (`engine/runner.py` `on_before_gpu_job` hook).
   - Clean `atexit` + server `finally:` shutdown leaves zero orphan processes.
-- **Local GGUF scanner**: Discovers `.gguf` and `mmproj*.gguf` files under `~/.cache/huggingface/hub`, `~/.cache/llama.cpp`, `~/models`, and user-configured directories.
+- **Local GGUF scanner**: Discovers `.gguf` and `mmproj*.gguf` files under `models_dir`, the Hugging Face cache (`HF_HUB_CACHE`, `~/.cache/huggingface/hub`), `~/.cache/llama.cpp`, `~/models`, and user-configured directories.
 
 ### C. Upfront Model Setup & Pre-Download CLI (`tools/setup_models.py`, `engine/video_course/model_presets.py`)
 Models are **never tracked in git**. Users can either let `--hf-repo` / external servers handle models on first use, or run `uv run python tools/setup_models.py` upfront:
@@ -134,14 +134,14 @@ Models are **never tracked in git**. Users can either let `--hf-repo` / external
   - `balanced` (~7.1 GB, 10–16 GB VRAM): `ggml-org/Qwen2.5-VL-7B-Instruct-GGUF` (Q4_K_M + `mmproj-Q8_0`) + Whisper `large-v3-turbo`
   - `pro` (~17.2 GB, 20–24 GB VRAM, e.g. RTX 3090 / 4090): `google/gemma-4-26B-A4B-it-qat-q4_0-gguf` (MoE 4B active + `mmproj`) + Whisper `large-v3-turbo`
   - Optional `--with-embeddings`: `ggml-org/embeddinggemma-300m-GGUF` (~0.33 GB)
-- Downloads into `~/.cache/huggingface/hub` (or `--dir <path>`), pre-warms the isolated `faster-whisper` cache, and automatically writes the resolved paths into `workspace/custom_routes/settings.json`.
+- Downloads into `models_dir` if set, else the Hugging Face cache (or `--dir <path>`), pre-warms the isolated `faster-whisper` cache, and automatically writes the resolved paths into `workspace/custom_routes/settings.json`.
 
 ---
 
 ## 5. Persistent Local Storage Schema (Process Once, Reuse Forever)
 
 ```text
-~/.cache/huggingface/hub/              # Downloaded local GGUF / mmproj / Whisper weights (never in git)
+~/.cache/huggingface/hub/              # (or `models_dir` / `HF_HUB_CACHE`) Downloaded local GGUF / mmproj / Whisper weights (never in git)
 ~/.cache/uv/                           # Isolated faster-whisper Python runtime cache
 
 workspace/                             # Gitignored local user workspace (overrideable via DOJO_WORKSPACE)
