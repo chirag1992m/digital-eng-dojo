@@ -18,9 +18,6 @@ import time
 import urllib.error
 import urllib.request
 
-from engine.harness import models_dir
-from .providers import hf_env, hf_hub_cache
-
 
 def _normalize_v1_url(url):
     u = (url or "").strip().rstrip("/")
@@ -47,8 +44,6 @@ def scan_local_ggufs(extra_dirs=None):
     """Discover local `.gguf` and `mmproj*.gguf` files in common cache/model directories."""
     home = pathlib.Path.home()
     roots = [
-        models_dir(),
-        hf_hub_cache(),
         home / ".cache" / "huggingface" / "hub",
         home / ".cache" / "llama.cpp",
         home / "models",
@@ -230,7 +225,6 @@ class LlamaServerManager:
 
         proc = subprocess.Popen(
             cmd,
-            env=hf_env(),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,

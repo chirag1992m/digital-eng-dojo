@@ -19,6 +19,6 @@
   [Bike Sharing](https://archive.ics.uci.edu/dataset/275) (Fanaee-T, doi:10.24432/C5W894),
   [Taiwanese Bankruptcy Prediction](https://archive.ics.uci.edu/dataset/572) (no creators listed, doi:10.24432/C5004D),
   [Restaurant & Consumer Data](https://archive.ics.uci.edu/dataset/232) (Ponce Medellín & González Serna, doi:10.24432/C5DP41).
-- **Downloaded on first use to `workspace/cache/` (weights go to `models_dir` if set), not part of this folder:** Qwen3-0.6B-Base weights (Apache 2.0) and
+- **Downloaded on first use to `workspace/cache/`, not part of this folder:** Qwen3-0.6B-Base weights (Apache 2.0) and
   TinyStories (CDLA-Sharing-1.0), both from Hugging Face. [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist) (MIT).
   ETTh1 from [ETDataset](https://github.com/zhouhaoyi/ETDataset); GitHub does not recognise its licence as a standard one, so read it before you pass the file on.
