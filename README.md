@@ -42,6 +42,20 @@ Attention & NoPE, Multi-Token Prediction, LoRA, DPO, GRPO, distillation, samplin
 the 40-second architecture race. The sixth act, "Beyond text", covers images (ViT), vision-language models, time series,
 tables (TabPFN), 3D point clouds and weather forecasting. Every act includes a realistic debugging incident mission.
 
+### Route 2: Statistics & Probability (6 acts, 36 missions)
+A pure Python & NumPy route (no SciPy required, runs in seconds on CPU) with real public data in every experiment, inspired by Wasserman's *All of Statistics*,
+Blitzstein & Hwang's *Introduction to Probability*, Casella & Berger, McElreath's *Statistical Rethinking*, Gelman's
+*BDA3*, Efron & Hastie's *Computer Age Statistical Inference*, Kohavi's *Trustworthy Online Controlled Experiments*,
+Hernán & Robins, Hyndman's *FPP3*, and classic engineering/stats blogs (Seeing Theory, Chris Olah, Evan Miller, Michael
+Betancourt, David Robinson, Matheus Facure, Bzarg, Lil'Log). Covers probability, Bayes & log-odds, robust streaming moments,
+CLT & concentration bounds, entropy/KL/MI, copulas & tail dependence, MLE & Fisher information, bootstrap & jackknife,
+KDE, James-Stein & empirical Bayes, EM for GMMs, Welch/permutation/Mann-Whitney tests & Type M/S errors, chi-square & SRM,
+FWER/FDR (Holm & Benjamini-Hochberg), sequential testing & mSPRT, CUPED variance reduction, conjugate Bayes,
+Metropolis-Hastings & split-R̂, Hamiltonian Monte Carlo, hierarchical Eight Schools, mean-field VI, OLS leverage & HC3
+sandwich SEs, IRLS for GLMs, DAGs/IPW/Doubly Robust AIPW, Difference-in-Differences & 2SLS IV, Kaplan-Meier & Cox survival,
+Markov mixing times, ACF/PACF/AR(p), Kalman filter & RTS smoother, CUSUM & BOCPD, and UCB1/Thompson bandits—with a
+realistic debugging incident in every act.
+
 ### Make Your Own Route (YouTube Course Playlists)
 Turn any verified YouTube course playlist into a local, interactive course route right from the homepage (**+ Make your own route**):
 
