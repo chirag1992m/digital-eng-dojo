@@ -2,19 +2,40 @@ META = dict(
     act=3, n=7, year=2025, title="Gates and no positions", tag="Gated Attention and NoPE",
     minutes=18, concepts=["gated_attention", "nope"], models="Qwen3-Next, Arcee Trinity, SmolLM3, Kimi Linear",
     brief="""
-Softmax forces every query's attention weights to sum to 1. Even when a head has nothing useful to add, it must still emit a full weighted sum—fueling attention sinks and large activation spikes at high learning rates.
+Softmax forces every query's attention weights to sum to 1. Even when a head has nothing useful to read at a position, it must still emit a full weighted sum — driving **attention sinks** on token 0 and large activation spikes at high learning rates.
 
-**Gated Attention** (Qwen3-Next) gives each head an exit: multiply the merged attention output by `sigmoid(W_gate(x))` before `out_proj`. Now a head can close its gate cleanly based on the current token.
+**Gated Attention** (Qwen3-Next) gives every output channel an input-dependent exit door before `out_proj`. **NoPE** (SmolLM3, Kimi Linear) drops RoPE on periodic layers so long-range attention never hits unseen rotation angles past training length.
 
-**NoPE** (SmolLM3, Kimi Linear) attacks a different bottleneck: RoPE encodes sharp local distances, but breaks on unseen long-range gaps past the training length. Dropping RoPE removes phase wrap altogether, at a cost to local syntax—so modern models mix RoPE and NoPE layers (`3:1`).
+### Formula
 
-Write `is_nope_layer` and `GatedAttention`. The experiment tests both halves: language modeling at normal and high learning rates, then key-value recall extrapolated to **8×** the training gap.
+```math
+1. Gated Attention (per-channel sigmoid gate before W_O):
+   Y   = Concat(head_1, ..., head_H)            # (b, t, d_out)
+   g   = σ(x W_gate + b)                        # (b, t, d_out), bias=True
+   out = (Y ⊙ g) W_O                            # (b, t, d_out)
+
+2. RoPE vs NoPE relative phase:
+   RoPE (use_rope=True):   q_m · k_n rotates each pair j by angle (m − n) θ_j
+                           (unseen gaps m − n > T_train cause phase wraparound)
+   NoPE (use_rope=False):  no rotation on Q, K — distance is read only via causal mask
+
+3. Layer cadence (0-based layer_idx):
+   is_nope_layer(layer_idx, r)  ⟺  (layer_idx + 1) % (r + 1) == 0
+```
+
+### Shapes & Details
+
+- **Per-channel gating with `bias=True`:** `self.W_gate = nn.Linear(d_in, d_out, bias=True)` when `gated=True` (else `None`). Keeping the bias lets each channel learn a default open/closed threshold independent of `x` (e.g., a large negative bias silences the output completely).
+- **0-based `is_nope_layer`:** with `rope_per_nope = 3` (`3:1` cadence), layers `3, 7, 11, ...` drop RoPE (`True`); with `rope_per_nope = 1` (`1:1`), layers `1, 3, 5, ...` drop RoPE.
+- **Why `sink_mass` starts at `t >= 16`:** early positions `0..15` have very few causal keys, so token 0 naturally gets high average weight (`100%` at `t=0`, `50%` at `t=1`). Averaging `weights[:, :, 16:, 0]` (when `t > 16`) isolates true attention sinks.
 """,
     refs=[],
-    reads=[dict(t="Gated Attention for Large Language Models (Qiu et al., 2025)", u="https://arxiv.org/abs/2505.06708"),
-           dict(t="SmolLM3: 3:1 RoPE and NoPE layers", u="https://huggingface.co/blog/smollm3"),
-           dict(t="The Impact of Positional Encoding on Length Generalization (NoPE)", u="https://arxiv.org/abs/2305.19466"),
-           dict(t="Gallery: Gated Attention", u="https://sebastianraschka.com/llm-architecture-gallery/gated-attention/")],
+    reads=[
+          dict(t='Gated Attention for Large Language Models (Qiu et al., 2025)', u='https://arxiv.org/abs/2505.06708', paper=True),
+          dict(t='The Impact of Positional Encoding on Length Generalization in Transformers (Kazemnejad et al., 2023 — NoPE)', u='https://arxiv.org/abs/2305.19466', paper=True),
+          dict(t='SmolLM3: 3:1 RoPE and NoPE layers', u='https://huggingface.co/blog/smollm3'),
+          dict(t='Gallery: Gated Attention', u='https://sebastianraschka.com/llm-architecture-gallery/gated-attention/'),
+    ],
     hints=["`is_nope_layer(layer_idx, rope_per_nope)`: `(layer_idx + 1) % (rope_per_nope + 1) == 0`, the exact same cadence as global layers in sliding-window stacks.",
            "In `forward`, compute `q, k, v` of shape `(b, heads, t, head_dim)`. Rotate `q` and `k` only when `self.use_rope` is `True`.",
            "After computing attention context `y` and merging heads to `(b, t, d_out)`, apply `y = y * torch.sigmoid(self.W_gate(x))` when `self.gated` is `True`, then return `self.out_proj(y)`."],

@@ -2,18 +2,45 @@ META = dict(
     act=3, n=5, year=2025, title="Memory that never grows", tag="Gated DeltaNet",
     minutes=20, concepts=["gated_deltanet"], models="Qwen3-Next, Qwen3.5, Kimi Linear, Kimi K3",
     brief="""
-Drop the softmax, and attention becomes a running sum: a matrix `S` per head that you write `value ⊗ key` into and read with `S @ query`. Its size does not depend on the context length. There is no KV cache.
+Drop softmax and attention becomes a fixed-size associative memory: one matrix `S` per head that you write into with outer products and read with `S @ q`. Its memory never grows with context length — there is no KV cache.
 
-The plain sum has a flaw. Write a second value for the same key and you read back the *mixture* of both. The **delta rule** fixes it: look up what the memory already says about this key, and write only the difference. A decay gate `alpha` lets old entries fade.
+A plain additive sum `S ← S + v kᵀ` cannot update a stored key: writing a second value for the same key returns the *sum* of both. **Gated DeltaNet** fixes this with two per-head gates (`alpha` for forgetting, `beta` for write strength) and the **delta rule**: read what `S` already predicts for `k_t`, and write only the error.
 
-Per token, in this order: decay the state, compute the prediction for this key, write the correction scaled by `beta`, then read with the query. Write the loop in `scan`.
+### Formula
+
+```math
+Per token t = 0, ..., T−1 (strictly in this order):
+  1. Decay:  S   ← α_t · S
+  2. Error:  e_t = v_t − S k_t                 (if self.delta else v_t)
+  3. Write:  S   ← S + β_t · (e_t ⊗ k_t)       = S + (β_t · e_t) k_tᵀ
+  4. Read:   y_t = S q_t
+```
+
+**Why keys must be unit-norm (`k_tᵀ k_t = 1`):** when `α_t = 1` and `β_t = 1`, querying the newly written key gives:
+
+```math
+S_new k_t = (S + (v_t − S k_t) k_tᵀ) k_t
+          = S k_t + (v_t − S k_t) (k_tᵀ k_t)
+          = S k_t + (v_t − S k_t) · 1 = v_t
+```
+
+Without L2-normalisation (`F.normalize` in `forward`), `S k_t` would not cancel cleanly. The step size `β_t ∈ (0, 1)` controls how strongly the new value overwrites the old one (`β_t = 0`: ignore, `β_t = 0.5`: halfway blend, `β_t = 1`: exact overwrite).
+
+### Shapes
+
+- Inputs to `scan`: `q, k, v` `(b, heads, t, d)`; `alpha, beta` `(b, heads, t)`; initial `S` `(b, heads, d, d)` (rows = value dim, cols = key dim).
+- After `unbind(2)` at each step: `q_t, k_t, v_t` have shape `(b, heads, d)`, and `a, w` (`alpha_t, beta_t`) have shape `(b, heads)`.
+- Broadcasts: `a[..., None, None]` → `(b, heads, 1, 1)`; `(S @ k_t[..., None])[..., 0]` → `(b, heads, d)`; `(w[..., None] * e_t)[..., None] * k_t[..., None, :]` → `(b, heads, d, d)`.
+- Note: `forward` already handles `self.decay=False` by setting `alpha = 1`, whereas `scan` must check `self.delta`.
 """,
     refs=[dict(repo="LLMs-from-scratch", path="ch04/08_deltanet/README.md", symbol="class GatedDeltaNet", note="The full layer with his explanation. Here `beta` is one number per head, as in the DeltaNet paper, not one per channel, and the decay starts near 1.")],
-    reads=[dict(t="Gallery: hybrid attention", u="https://sebastianraschka.com/llm-architecture-gallery/hybrid-attention/"),
-           dict(t="From Full to Hybrid Attention in LLMs", u="https://sebastianraschka.com/blog/2026/full-to-hybrid-attention.html"),
-           dict(t="Beyond Standard LLMs", u="https://magazine.sebastianraschka.com/p/beyond-standard-llms"),
-           dict(t="Gated Delta Networks", u="https://arxiv.org/abs/2412.06464"),
-           dict(t="Parallelizing Linear Transformers with the Delta Rule", u="https://arxiv.org/abs/2406.06484")],
+    reads=[
+          dict(t='Gated Delta Networks: Improving Mamba2 with Delta Rule (Yang et al., 2024)', u='https://arxiv.org/abs/2412.06464', paper=True),
+          dict(t='Parallelizing Linear Transformers with the Delta Rule over Sequence Length (Yang et al., 2024)', u='https://arxiv.org/abs/2406.06484', paper=True),
+          dict(t='Gallery: hybrid attention', u='https://sebastianraschka.com/llm-architecture-gallery/hybrid-attention/'),
+          dict(t='From Full to Hybrid Attention in LLMs', u='https://sebastianraschka.com/blog/2026/full-to-hybrid-attention.html'),
+          dict(t='Beyond Standard LLMs', u='https://magazine.sebastianraschka.com/p/beyond-standard-llms'),
+    ],
     hints=["`S` has shape `(b, heads, head_dim, head_dim)`: rows are value dimensions, columns are key dimensions. Reading is `S @ q_t[..., None]`.",
            "Prediction for the current key: `(S @ k_t[..., None])[..., 0]`, **after** the decay. Correction: `v_t - prediction`.",
            "The write is an outer product: `S = S + (beta_t[..., None] * correction)[..., None] * k_t[..., None, :]`. Read after writing, so a token can see itself."],

@@ -26,12 +26,16 @@ class MultiHeadLatentAttention(nn.Module):
         return x.view(b, t, self.num_heads, self.head_dim).transpose(1, 2)
 
     def forward(self, x, use_cache=False):
+        """x: (b, num_tokens, d_in) -> (b, num_tokens, d_out). Caches compressed latent c, never K or V."""
         b, num_tokens, _ = x.shape
-        queries = self._heads(self.W_query(x))
+        queries = self._heads(self.W_query(x))  # (b, num_heads, num_tokens, head_dim)
 
-        # TODO 1: latent = ... for the new tokens; with use_cache, append it to self.cache_c and go on with all of it
+        # TODO 1: compress x via self.W_DKV -> latent of shape (b, num_tokens, latent_dim).
+        #         If use_cache is True: concatenate with self.cache_c along dim=1 (when not None)
+        #         and store the concatenated latent back in self.cache_c.
 
-        # TODO 2: rebuild keys and values of all heads from the latent: (b, num_heads, all tokens, head_dim)
+        # TODO 2: rebuild keys = self._heads(self.W_UK(latent)) and values = self._heads(self.W_UV(latent))
+        #         from the full (possibly cached) latent -> each has shape (b, num_heads, total, head_dim).
         raise NotImplementedError
 
         total = latent.shape[1]
@@ -41,6 +45,7 @@ class MultiHeadLatentAttention(nn.Module):
 
 
 def v3_cache_bytes(n_layers, latent_dim, rope_dim, bytes_per_value=2):
-    """Cache bytes per token for DeepSeek V3. Its cache holds the latent plus a small separate key that carries RoPE."""
-    # TODO 3
+    """Cache bytes per token for DeepSeek V3: n_layers * (latent_dim + rope_dim) * bytes_per_value.
+    No factor of 2 for K/V because both share the latent; rope_dim is a single shared positional key."""
+    # TODO 3: return total cached bytes per token across all layers
     raise NotImplementedError

@@ -4,17 +4,40 @@ META = dict(
     brief="""
 The model below adds four numbers and writes its running totals: `37+48+15+92=85,100,192.` It was trained on worked examples that contain slips, so it knows the method but, sampled at temperature 1, it is right less than half the time.
 
-You have a checker. No labels, no critic network. GRPO samples a **group** of answers per prompt and uses the group's own mean as the baseline.
+You have a checker. No labels, no critic network. GRPO samples a **group** of `G` answers per prompt and uses each group's own mean and spread as the baseline. Rollouts of the same prompt sit adjacent in the batch.
 
-Write the three pieces: the advantages, the log-probs of what was sampled, and the clipped loss. Rollouts of one prompt are adjacent in the batch.
+### Formula
+
+```math
+1. Group-relative advantages (unbiased sample std, denominator G − 1):
+   μ_g   = (1 / G) Σ_{i=1..G} r_{g,i}
+   σ_g   = √( (1 / (G − 1)) Σ_{i=1..G} (r_{g,i} − μ_g)² )
+   A_{g,i} = (r_{g,i} − μ_g) / (σ_g + 10⁻⁴)
+
+2. Autoregressive token log-probabilities (position j predicts token j + 1):
+   logp[b, j] = log_softmax(logits[b, j])[tokens[b, j + 1]]     for j = 0 .. t − 2
+
+3. Clipped GRPO surrogate loss (averaged over generated tokens only):
+   ρ_{b,j}   = exp(logp_{b,j} − stopgrad(old_logp_{b,j}))
+   obj_{b,j} = min( ρ_{b,j} · A_b,  clip(ρ_{b,j}, 1 − ε, 1 + ε) · A_b )
+   L_GRPO    = − Σ_{b,j} (obj_{b,j} · gen_mask_{b,j}) / Σ_{b,j} gen_mask_{b,j}
+```
+
+### Shapes & Contracts
+
+- `group_advantages(rewards, group_size)`: `rewards` `(num_prompts * G,)` → reshape `(-1, G)` → return `(num_prompts * G,)`. Use **unbiased std (`G - 1`**, PyTorch's default `r.std(dim=1, keepdim=True)`) plus `1e-4` so equal-reward groups yield `0` instead of `NaN`.
+- `token_logprobs(logits, tokens)`: `logits` `(b, t, vocab)`, `tokens` `(b, t)` → `(b, t - 1)`.
+- `grpo_loss(logp, old_logp, advantages, gen_mask, clip=0.2)`: `logp`, `old_logp`, `gen_mask` are `(b, t - 1)`; **`advantages` has shape `(b,)`** and broadcasts across time via `.unsqueeze(1)`. Call **`.detach()` on both `old_logp` and `advantages`** so gradients flow only through `logp`.
 
 The experiment trains two copies with your code. One is paid for exact answers. The other has a reward somebody thought would "encourage reasoning".
 """,
     refs=[dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch06.py", symbol="def compute_grpo_loss(", note="One prompt at a time, plain policy gradient on the summed log-prob. You write the batched version."),
           dict(repo="reasoning-from-scratch", path="reasoning_from_scratch/ch06.py", symbol="def sequence_logprob(", note="Note the shift: logprobs[:-1] against token_ids[1:], then prompt_len - 1."),
           dict(repo="reasoning-from-scratch", path="ch07/03_rlvr_grpo_scripts_advanced/7_4_plus_clip_ratio.py", symbol="def compute_grpo_loss", note="Chapter 7 adds the clipped ratio, then KL and a format reward.")],
-    reads=[dict(t="The State of Reinforcement Learning for LLM Reasoning", u="https://magazine.sebastianraschka.com/p/the-state-of-llm-reasoning-model-training"),
-           dict(t="DeepSeekMath, which introduces GRPO", u="https://arxiv.org/abs/2402.03300")],
+    reads=[
+          dict(t='DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models (Shao et al., 2024 — GRPO)', u='https://arxiv.org/abs/2402.03300', paper=True),
+          dict(t='The State of Reinforcement Learning for LLM Reasoning', u='https://magazine.sebastianraschka.com/p/the-state-of-llm-reasoning-model-training'),
+    ],
     hints=["`rewards.view(-1, group_size)` gives one row per prompt. Standardise with `dim=1, keepdim=True`, then flatten again.",
            "Logits at position t predict token t + 1: `log_softmax(logits[:, :-1])`, gathered at `tokens[:, 1:]`.",
            "`ratio = exp(logp - old_logp)`; objective is `min(ratio * A, clamp(ratio, 1 - clip, 1 + clip) * A)`; the loss is minus its mean over `gen_mask`."],

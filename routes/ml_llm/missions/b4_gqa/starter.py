@@ -14,7 +14,7 @@ class GroupedQueryAttention(nn.Module):
         self.head_dim = d_out // num_heads
 
         self.W_query = nn.Linear(d_in, d_out, bias=False)
-        # TODO 1: self.W_key and self.W_value (no bias), sized for num_kv_groups heads
+        # TODO 1: self.W_key and self.W_value (d_in -> num_kv_groups * self.head_dim, bias=False)
         self.out_proj = nn.Linear(d_out, d_out, bias=False)
         self.cache_k = self.cache_v = None
 
@@ -22,17 +22,20 @@ class GroupedQueryAttention(nn.Module):
         self.cache_k = self.cache_v = None
 
     def forward(self, x, use_cache=False):
+        """x: (b, num_tokens, d_in) -> (b, num_tokens, d_out).
+        Stores grouped K, V of shape (b, num_kv_groups, T_total, head_dim) BEFORE expanding to num_heads.
+        """
         b, num_tokens, _ = x.shape
         queries = self.W_query(x).view(b, num_tokens, self.num_heads, self.head_dim).transpose(1, 2)
-        # TODO 2: keys and values, shape (b, num_kv_groups, num_tokens, head_dim)
+        # TODO 2: project and split keys, values -> (b, num_kv_groups, num_tokens, head_dim)
 
         if use_cache:
-            # TODO 3: append to self.cache_k / self.cache_v (None at first), and continue with the full sequence
+            # TODO 3: cat [self.cache_k, keys] along dim=2 (if cache is not None), then store (b, G, T_total, head_dim)
             pass
 
-        # TODO 4: expand to num_heads, so that neighbouring heads share a group
+        # TODO 4: expand dim=1 from num_kv_groups -> num_heads via repeat_interleave(group_size, dim=1)
 
-        # Queries sit at the end of the key sequence, so the mask is shifted by the cached length
+        # SDPA bool attn_mask uses True = ATTEND (lower-triangular tril, opposite of masked_fill's True = block)
         mask = torch.ones(num_tokens, keys.shape[2], dtype=torch.bool, device=x.device).tril(keys.shape[2] - num_tokens)
         context = F.scaled_dot_product_attention(queries, keys, values, attn_mask=mask)
         return self.out_proj(context.transpose(1, 2).reshape(b, num_tokens, self.d_out))

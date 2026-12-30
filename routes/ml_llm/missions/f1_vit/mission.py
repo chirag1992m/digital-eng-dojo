@@ -4,17 +4,41 @@ META = dict(
     brief="""
 A transformer takes a list of vectors. It never asked for words. Cut an image into squares, flatten each one, project it, and the blocks you know from the first acts can read pictures.
 
-Implement `patchify`, a position code with separate halves for **row and column**, and the forward pass. The encoder you get is the GPT block without the causal mask: a picture has no future to hide.
+Implement `patchify`, a 2D sinusoidal position code with separate halves for **row and column**, and the forward pass. The encoder you get is the GPT block without the causal mask: a picture has no future to hide.
 
-Where people slip: a `reshape` straight to `(b, n, c * p * p)` has the right shape and the wrong pixels. It cuts strips, not squares. Nothing crashes.
+### Formula
+
+```math
+Patch count:    N = (H / p) · (W / p)       (full attention cost ∝ N² ∝ p⁻⁴)
+Patch tokens:   X₀ = Patchify(I) · W_E + P  ∈ ℝ^(B × N × D)
+2D sin/cos:     P[i] = [ axis(r_i, D/2) ‖ axis(c_i, D/2) ]    (D divisible by 4)
+                axis(pos, d) = [ sin(pos · ω_k), cos(pos · ω_k) ],  ω_k = 10000^(-2k/d)
+Class logits:   logits = Head( (1 / N) Σ_{i=0}^{N-1} Encoder(X₀)[:, i] )
+```
+
+### Shapes
+
+```math
+images:   (B, C, H, W)
+  → reshape:                  (B, C, H/p, p, W/p, p)
+  → permute(0, 2, 4, 1, 3, 5): (B, H/p, W/p, C, p, p)
+  → reshape:                  (B, N, C · p²)         patches in reading order (row slow, col fast)
+  → embed + pos:              (B, N, D)
+  → encoder (bidirectional):  (B, N, D)
+  → mean(dim=1) → head:       (B, D) → (B, classes)
+```
+
+Where people slip: a `reshape` straight to `(b, n, c * p * p)` has the right shape and the wrong pixels. It cuts horizontal strips, not squares. Nothing crashes.
 
 The data is Fashion-MNIST: 28 × 28 grey pictures of clothes, 10 classes.
 """,
     refs=[],
-    reads=[dict(t="Code: ViT, the authors' version in JAX", u="https://github.com/google-research/vision_transformer/blob/main/vit_jax/models_vit.py"),
-           dict(t="Code: a compact ViT with 2D positions in PyTorch", u="https://github.com/lucidrains/vit-pytorch/blob/main/vit_pytorch/simple_vit.py"),
-           dict(t="An Image is Worth 16x16 Words", u="https://arxiv.org/abs/2010.11929"),
-           dict(t="CLIP: vision encoders trained with text", u="https://arxiv.org/abs/2103.00020")],
+    reads=[
+          dict(t='An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale (Dosovitskiy et al., 2020 — ViT)', u='https://arxiv.org/abs/2010.11929', paper=True),
+          dict(t='Learning Transferable Visual Models From Natural Language Supervision (Radford et al., 2021 — CLIP)', u='https://arxiv.org/abs/2103.00020', paper=True),
+          dict(t="Code: ViT, the authors' version in JAX", u='https://github.com/google-research/vision_transformer/blob/main/vit_jax/models_vit.py'),
+          dict(t='Code: a compact ViT with 2D positions in PyTorch', u='https://github.com/lucidrains/vit-pytorch/blob/main/vit_pytorch/simple_vit.py'),
+    ],
     hints=["Reshape to `(b, c, h // p, p, w // p, p)`. The axes are now channel, block row, pixel row, block column, pixel column.",
            "`permute(0, 2, 4, 1, 3, 5)` puts the block row and block column first. Then one more `reshape`.",
            "Row numbers in reading order are `arange(rows).repeat_interleave(cols)`, column numbers `arange(cols).repeat(rows)`. Join `axis(r, dim // 2)` and `axis(c, dim // 2)`."],

@@ -42,6 +42,8 @@ button.go{background:var(--act);border-color:var(--act);color:var(--act-ink);fon
 .errline{background:color-mix(in srgb,var(--bad) 18%,transparent)}
 .todoline{background:color-mix(in srgb,var(--todo) 13%,transparent)}
 .md>*+*{margin-top:10px}.md ul{padding-left:20px;margin-bottom:0}.md{max-width:70ch}.md blockquote{margin:10px 0;padding:8px 12px;border-left:3px solid var(--line);background:var(--surface2);border-radius:0 6px 6px 0;color:var(--ink2)}
+.md h4.mh{margin:14px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2)}
+pre.eq{margin:8px 0;padding:10px 14px;background:var(--surface2);border:1px solid var(--rule);border-left:3px solid var(--act);border-radius:6px;font:13px/1.6 var(--mono);overflow-x:auto;color:var(--ink)}
 .sec{margin-top:26px}.sec>h3{margin-bottom:8px}
 pre.src{margin:0;padding:12px;background:var(--surface2);border:1px solid var(--rule);border-radius:6px;font:12.5px/1.5 var(--mono);overflow:auto;max-height:60vh;tab-size:4}
 details>summary{cursor:pointer}.ref{border-top:1px solid var(--rule);padding:10px 0}
@@ -67,6 +69,7 @@ table{border-collapse:collapse;font-size:13.5px;width:100%}th,td{text-align:left
 .show{overflow:auto;padding:16px 22px 40px;min-width:0}.idea{font-size:16px;max-width:70ch}.pars{margin-top:12px;align-items:end;gap:12px 16px}
 .pars input[type=range]{width:130px;accent-color:var(--act);vertical-align:middle}.pars input[type=text]{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 8px;width:140px}
 .stage{margin:12px 0 8px;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative}.stage svg{display:block;width:100%;min-width:640px;font-family:var(--sans)}.stage rect,.stage line,.stage path{transition:fill .5s,stroke .5s}
+.eqbar{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:7px 14px;background:var(--surface2);border-bottom:1px solid var(--rule);font:13px/1.4 var(--mono)}.eqbar .eq-f{color:var(--ink);font-weight:500}.eqbar .eq-d{font-size:12px;color:var(--ink2);background:var(--surface);border:1px solid var(--rule);border-radius:999px;padding:1px 9px}.eqbar .eq-d:empty{display:none}
 .stage-wrap{overflow-x:auto}.playbar{height:3px;background:transparent}.playbar i{display:block;height:100%;width:0;background:var(--act)}
 .steps{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 10px}.step-pill{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink2)}.step-pill.on{background:var(--act);border-color:var(--act);color:var(--act-ink);font-weight:600}.step-pill.bug{border-color:var(--bad)}
 .ctl input[type=range]{flex:1;min-width:90px;accent-color:var(--act)}#pl{min-width:92px}
@@ -87,6 +90,7 @@ table{border-collapse:collapse;font-size:13.5px;width:100%}th,td{text-align:left
 .route-card .pbar{height:6px;border-radius:3px;background:var(--rule);overflow:hidden}.route-card .pbar i{display:block;height:100%;background:var(--act)}.route-card .pbar.learn i{background:var(--s3)}
 /* badges, run history, inline debrief, calibration */
 .badge{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink2);background:var(--surface2);font-weight:500}.badge.ok{border-color:var(--good);color:var(--good)}.badge.warn{border-color:var(--warn);color:var(--warn)}.badge.info{border-color:var(--act);color:var(--act)}
+.papers{display:flex;gap:6px 8px;flex-wrap:wrap;align-items:center;margin-top:16px}.paper-chip{font-size:12.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);text-decoration:none;color:var(--act)}.paper-chip:hover{border-color:var(--act);background:var(--sel)}.paper-row{margin-top:6px;line-height:1.45}
 .hist{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px}.hist .pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.hist button.on{border-color:var(--act);background:var(--sel);font-weight:600}
 .inline-deb{margin-top:10px;padding-top:16px;border-top:1px solid var(--line)}
 .calib-box{margin:14px 0 6px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px}

@@ -15,15 +15,19 @@ class MTPModule(nn.Module):
         self.block = Block(dim, FastAttention(dim, heads), FeedForward(dim), nn.LayerNorm)
 
     def forward(self, h_prev, next_emb):
-        """h_prev, next_emb: (b, t, dim) -> (b, t, dim)."""
-        # TODO 1: normalise h_prev and next_emb, concatenate on the last dim, project to dim, run self.block
+        """h_prev, next_emb: (b, t, dim) -> (b, t, dim).
+        Formula: self.block(self.proj(cat([self.norm_h(h_prev), self.norm_e(next_emb)], dim=-1)))."""
+        # TODO 1: normalise h_prev and next_emb, concat (b, t, 2*dim), project to (b, t, dim), run self.block
         raise NotImplementedError
 
 
 def mtp_loss(main_logits, mtp_logits, targets, lam=0.3):
-    """main_logits (b, t, v), targets (b, t), mtp_logits: list of D tensors where entry k has shape (b, t - k - 1, v).
-    Returns main cross-entropy + lam * mean(extra cross-entropies)."""
-    # TODO 2: compute main CE loss and add lam * average CE loss over mtp_logits[k] against targets[:, k + 1:]
+    """main_logits: (b, t, v), targets: (b, t).
+    mtp_logits: list of D tensors where 1-based depth k (mtp_logits[k-1]) has shape (b, t - k, v)
+    and aligns with targets[:, k:].
+    Returns CE(main_logits, targets) + (lam / D) * sum_{k=1..D} CE(mtp_logits[k-1], targets[:, k:]).
+    If mtp_logits is empty or lam == 0, return main CE directly."""
+    # TODO 2: compute main CE loss in float32, plus lam * mean(extra CE losses over depths k = 1..D)
     raise NotImplementedError
 
 
@@ -33,6 +37,9 @@ def mtp_step(model, idx, h_last, t1):
     idx: (1, L) prefix already in context.
     h_last: (1, 1, dim) backbone hidden state after idx.
     t1: (1, 1) greedy token already chosen after idx.
+    Verification slice map on cand = cat([idx, t1, t2], dim=1)[:, -model.ctx:]:
+      pos -3: idx[-1]  |  pos -2: t1 -> predicts verified_t2, state h_new[:, -2:-1]
+                       |  pos -1: t2 -> predicts t3,          state h_new[:, -1:]
     Returns (emitted_tokens, next_h_last, next_t1, accepted_bool):
       - emitted_tokens: (1, 2) if t2 was accepted ([t1, t2]), else (1, 1) ([t1]).
       - next_h_last: (1, 1, dim) hidden state right after emitted_tokens.
@@ -42,7 +49,7 @@ def mtp_step(model, idx, h_last, t1):
     # TODO 3:
     # 1. Draft t2 using model.mtp[0](h_last, model.tok_emb(t1)) -> model.out_head(model.final_norm(...))
     # 2. Run one backbone pass on torch.cat([idx, t1, t2], dim=1)[:, -model.ctx:] via model.backbone_and_logits(...)
-    # 3. Compare verified_t2 = logits[:, -2].argmax(-1, keepdim=True) against t2
-    # 4. Return (cat([t1, t2]), h[:, -1:], logits[:, -1].argmax(-1, keepdim=True), True) if equal,
-    #    else (t1, h[:, -2:-1], verified_t2, False)
+    # 3. Compare verified_t2 = logits_new[:, -2].argmax(-1, keepdim=True) against t2
+    # 4. Return (cat([t1, t2], dim=1), h_new[:, -1:], logits_new[:, -1].argmax(-1, keepdim=True), True) if equal,
+    #    else (t1, h_new[:, -2:-1], verified_t2, False)
     raise NotImplementedError

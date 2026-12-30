@@ -35,6 +35,10 @@ class CachedRopeAttention(nn.Module):
         self.cache_k = self.cache_v = None
 
     def forward(self, x, use_cache=False):
+        """x: (b, t, dim) -> (b, t, dim).
+        With use_cache=True, incremental decoding (single tokens or multi-token chunks,
+        including fresh conversations after reset_cache()) must match a full uncached pass.
+        """
         b, t, d = x.shape
         split = lambda z: z.view(b, t, self.num_heads, self.head_dim).transpose(1, 2)
         q, k, v = split(self.W_query(x)), split(self.W_key(x)), split(self.W_value(x))

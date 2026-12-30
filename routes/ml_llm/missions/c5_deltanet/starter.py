@@ -25,10 +25,17 @@ class GatedDeltaNet(nn.Module):
         self.state = None
 
     def scan(self, q, k, v, alpha, beta, S):
-        """q, k, v: (b, heads, t, head_dim); alpha, beta: (b, heads, t); S: (b, heads, head_dim, head_dim)."""
+        """Recurrent Gated DeltaNet scan over time.
+        Inputs:  q, k, v: (b, h, t, d);  alpha, beta: (b, h, t);  S: (b, h, d, d) [rows=v, cols=k].
+        Per step after unbind(2): q_t, k_t, v_t: (b, h, d);  a, w: (b, h).
+        Returns: (y: (b, h, t, d), final S: (b, h, d, d))."""
         outs = []
         for q_t, k_t, v_t, a, w in zip(q.unbind(2), k.unbind(2), v.unbind(2), alpha.unbind(2), beta.unbind(2)):
-            # TODO: decay S, predict v_t from S (only if self.delta), write the correction with strength w, then read
+            # TODO: strictly in this order:
+            # 1. Decay:  S = S * a[..., None, None]
+            # 2. Error:  if self.delta: v_t = v_t - (S @ k_t[..., None])[..., 0]
+            # 3. Write:  S = S + (w[..., None] * v_t)[..., None] * k_t[..., None, :]
+            # 4. Read:   outs.append((S @ q_t[..., None])[..., 0])  (already below)
             raise NotImplementedError
             outs.append((S @ q_t[..., None])[..., 0])
         return torch.stack(outs, dim=2), S
