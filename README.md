@@ -56,6 +56,21 @@ sandwich SEs, IRLS for GLMs, DAGs/IPW/Doubly Robust AIPW, Difference-in-Differen
 Markov mixing times, ACF/PACF/AR(p), Kalman filter & RTS smoother, CUSUM & BOCPD, and UCB1/Thompson bandits—with a
 realistic debugging incident in every act.
 
+### Route 3: Classical Machine Learning (6 acts, 36 missions)
+A pure Python & NumPy route (no scikit-learn, runs in seconds on CPU) inspired by Hastie, Tibshirani & Friedman's *ESL*,
+*ISLP*, Bishop's *PRML*, Murphy's *PML*, Rasmussen & Williams' *GPML*, Molnar's *Interpretable Machine Learning*, Google's
+*ML Crash Course* and *Rules of ML*, Distill, explained.ai, MLU-Explain, and Chip Huyen. Covers gradient descent & conditioning,
+Ridge/Lasso/Elastic Net, logistic & softmax, LDA/QDA/Naive Bayes, splines & feature crosses, bias-variance & double descent,
+nested & group cross-validation, ROC/PR/MCC, calibration, cost-sensitive learning, CART & pruning, Random Forests, AdaBoost,
+gradient boosting & XGBoost, k-NN & the curse of dimensionality, linear & kernel SVMs, Random Fourier Features, Gaussian
+processes, k-Means++, DBSCAN/Ward/spectral clustering, PCA & whitening, MDS & t-SNE, NMF & matrix factorization, permutation &
+Shapley importance, Isolation Forest & LOF, stacking, NDCG & LambdaRank, and drift detection, with a realistic debugging
+incident in every act.
+
+Every experiment includes **real public data**, shipped with the route (1.7 MB): breast cancer diagnoses, Portuguese wines,
+handwritten digits, Parkinson's voice recordings, Washington DC bike rentals, Taiwanese company bankruptcies, and restaurant
+ratings. Many missions pair it with simulated data, where the true answer is known and one factor can be varied at a time.
+
 ### Make Your Own Route (YouTube Course Playlists)
 Turn any verified YouTube course playlist into a local, interactive course route right from the homepage (**+ Make your own route**):
 
@@ -99,6 +114,7 @@ under `routes/<id>/` without touching the server or frontend:
 - `tools/check_lessons.mjs`: for authors. Checks every route's lessons compute and draw for all settings and match highlighted code.
 - `tools/check.py`: for authors. Verifies starters fail, solutions pass, and experiments answer every prediction (supports `--route <id>`).
 - `tools/build_snapshots.py`: for authors. Captures reference run snapshots into `routes/<id>/data/snapshots.json`.
+- `tools/build_real_data.py`: rebuilds `routes/classical_ml/data/real.npz` from the original UCI archives.
 - `tools/build_data.py <clones> <slugs.txt>`: rebuilds `routes/ml_llm/data/` code excerpts and gallery data.
 
 ### Adding a new route

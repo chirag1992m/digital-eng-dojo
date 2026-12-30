@@ -101,10 +101,10 @@ function routesHub(){cur?.leave?.();cur=null;document.title='Digital Eng Dojo';
      </div>
      <div class="row"><button class="go" data-nav="#route/${r.id}">Open Game →</button><button data-nav="#route/${r.id}/learn">Open Curriculum</button></div>
    </article>`}).join('');
- const customCards=window.Course?Course.renderHubCards(S.custom_routes||[]):'';
+ const customCards=window.Course?Course.renderHubCards(S.custom_routes||[]):'',addCard=window.Course?Course.renderAddCard():'';
  app.innerHTML=`<header class="top"><h2>Digital Eng Dojo</h2><span class="sm num">${totPassed} of ${S.missions.length} missions passed</span><span class="sm num">${totWatched} lessons watched</span><button id="lm" class="sm">Local models</button><button id="th">Light / dark</button></header>
  <main class="hub"><div class="row sb"><h1>Choose a route.</h1><button class="go" id="new-course">+ Make your own route</button></div><p class="lead">Watch core systems animate step by step, write the missing implementation from scratch, commit to predictions, or turn any YouTube course playlist into a local interactive dojo.</p>
- <div class="routes-grid">${cards}${customCards}</div></main>`;
+ <div class="routes-grid">${addCard}${cards}${customCards}</div></main>`;
  $('#th').onclick=theme;$$('[data-nav]').forEach(b=>b.onclick=()=>location.hash=b.dataset.nav);
  if(window.Course){$('#lm').onclick=()=>Course.openSettings();$('#new-course').onclick=()=>Course.openWizard();Course.bindHub(app)}
  scrollTo(0,0)}
